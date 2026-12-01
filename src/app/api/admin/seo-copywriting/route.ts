@@ -5,6 +5,8 @@ import {
   persistSeoToSupabase, 
   ProductInput 
 } from '@/lib/seoImageAnalysis';
+import { verifyAdminRequest } from '@/lib/adminSecurity';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 function getSupabaseAdmin() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -279,8 +281,19 @@ async function handleSeoAction(body: any) {
 }
 
 export async function POST(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'admin_seo_copywriting', 30, 60_000);
+  if (rl) return rl;
+
   try {
     const body = await req.json();
+    const auth = await verifyAdminRequest(req, {
+      actionLabel:
+        body?.action === 'scan'
+          ? undefined
+          : `Ran SEO Studio optimization (${String(body?.action || 'single')})`,
+    });
+    if (!auth.ok) return auth.response;
+
     return await handleSeoAction(body);
   } catch (err: any) {
     console.error('[SeoCopywritingAPI] POST Error:', err);
@@ -289,7 +302,13 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'admin_seo_copywriting', 30, 60_000);
+  if (rl) return rl;
+
   try {
+    const auth = await verifyAdminRequest(req);
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(req.url);
     const action = searchParams.get('action') || 'scan';
     const productId = searchParams.get('productId') || undefined;

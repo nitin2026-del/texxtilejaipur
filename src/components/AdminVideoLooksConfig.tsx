@@ -82,11 +82,19 @@ export const AdminVideoLooksConfig = () => {
     setSaving(true);
     try {
       const payload = { key: VIDEO_LOOKS_KEY, value: { campaigns: next } };
-      const { data: existing } = await supabase.from('site_settings').select('key').eq('key', VIDEO_LOOKS_KEY).maybeSingle();
-      const { error } = existing?.key
-        ? await supabase.from('site_settings').update(payload).eq('key', VIDEO_LOOKS_KEY)
-        : await supabase.from('site_settings').insert([payload]);
-      if (error) throw error;
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch('/api/admin/site-settings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to save video looks');
+      }
       setCampaigns(next);
       return true;
     } catch (err: any) {

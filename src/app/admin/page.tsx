@@ -14,6 +14,7 @@ import { AdminFreeGiftsConfig } from '@/components/AdminFreeGiftsConfig';
 import { AdminSeoStudio } from '@/components/AdminSeoStudio';
 import { AdminVideoLooksConfig } from '@/components/AdminVideoLooksConfig';
 import { AdminRecommendationsConfig } from '@/components/AdminRecommendationsConfig';
+import { AdminSecurityCenter } from '@/components/AdminSecurityCenter';
 import { 
   ShieldCheck, AlertCircle, ShoppingBag, 
   Trash2, Edit, Plus, LayoutDashboard, Database, 
@@ -173,8 +174,12 @@ function AdminPortalContent() {
   const [adminPassword, setAdminPassword] = useState('');
   const [adminLoginLoading, setAdminLoginLoading] = useState(false);
   const [adminLoginError, setAdminLoginError] = useState('');
+  const [requires2fa, setRequires2fa] = useState(false);
+  const [otpCodeInput, setOtpCodeInput] = useState('');
+  const [masked2faEmail, setMasked2faEmail] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'catalog' | 'form' | 'categories' | 'blogs' | 'coupons' | 'inquiries' | 'behind_the_scenes' | 'newsletters' | 'reviews' | 'shipping' | 'banners' | 'promotions' | 'free_gifts' | 'seo_studio' | 'video_looks' | 'recommendations'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'catalog' | 'form' | 'categories' | 'blogs' | 'coupons' | 'inquiries' | 'behind_the_scenes' | 'newsletters' | 'reviews' | 'shipping' | 'banners' | 'promotions' | 'free_gifts' | 'seo_studio' | 'video_looks' | 'recommendations' | 'security'>('overview');
   
   // Promotions states
   const [promoActive, setPromoActive] = useState(false);
@@ -371,9 +376,10 @@ function AdminPortalContent() {
     setIsAiGenerating(true);
     try {
       const firstImage = formImageUrl ? formImageUrl.split(',')[0].trim() : null;
+      const headers = await getAdminAuthHeaders();
       const res = await fetch('/api/admin/generate-description', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ 
           name: formName, 
           category: formCategory, 
@@ -418,9 +424,10 @@ function AdminPortalContent() {
     for (let i = 0; i < emptyProducts.length; i++) {
       const p = emptyProducts[i];
       try {
+        const headers = await getAdminAuthHeaders();
         const res = await fetch('/api/admin/generate-description', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ 
             name: p.name, 
             category: p.category, 
@@ -490,6 +497,7 @@ function AdminPortalContent() {
       if (error) throw error;
       
       showNotification(`Successfully updated ${selectedProductIds.length} products to ₹${price}!`);
+      logAdminActivity(`Bulk updated price of ${selectedProductIds.length} products to ₹${price}`);
       setSelectedProductIds([]);
       setBulkPriceInput('');
       fetchDashboardData();
@@ -515,21 +523,99 @@ function AdminPortalContent() {
     }
   };
 
-  // Admin Authentication Actions
+  // Admin Authentication Actions (Protected by 5-attempt lockout, suspicious IP check & optional 2FA)
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdminLoginLoading(true);
     setAdminLoginError('');
     try {
-      const { error: err } = await supabase.auth.signInWithPassword({
-        email: adminEmail,
-        password: adminPassword,
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login',
+          email: adminEmail,
+          password: adminPassword,
+        }),
       });
-      if (err) throw err;
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Authentication failed');
+      }
+      if (data.session?.access_token && data.session?.refresh_token) {
+        await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+      }
+      if (data.twoFactorRequired) {
+        setRequires2fa(true);
+        setMasked2faEmail(data.maskedEmail || 'your admin email');
+      } else {
+        setRequires2fa(false);
+      }
     } catch (e: any) {
       setAdminLoginError(e.message || 'Authentication failed');
     } finally {
       setAdminLoginLoading(false);
+    }
+  };
+
+  const handleVerifyAdminOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpCodeInput.trim()) return;
+    setOtpLoading(true);
+    setAdminLoginError('');
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action: 'verify_otp', code: otpCodeInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Invalid security code');
+      setRequires2fa(false);
+      setOtpCodeInput('');
+      fetchDashboardData();
+    } catch (e: any) {
+      setAdminLoginError(e.message || 'Code verification failed');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleResendAdminOtp = async () => {
+    setOtpLoading(true);
+    setAdminLoginError('');
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/security', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action: 'send_otp' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not send code');
+      if (data.maskedEmail) setMasked2faEmail(data.maskedEmail);
+      showNotification('Fresh 6-digit security code sent to your email!');
+    } catch (e: any) {
+      setAdminLoginError(e.message || 'Failed to resend code');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const logAdminActivity = async (description: string) => {
+    try {
+      const headers = await getAdminAuthHeaders();
+      await fetch('/api/admin/security', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action: 'log_event', description }),
+      });
+    } catch {
+      // non-blocking audit log
     }
   };
 
@@ -730,13 +816,13 @@ function AdminPortalContent() {
     setActionLoading(true);
     try {
       const newMap = { ...categoryDescriptions, [catName]: desc };
-      
-      const { error } = await supabase.from('site_settings').upsert({
-        key: 'SYS_CATEGORY_DESCRIPTIONS',
-        value: newMap
-      }, { onConflict: 'key' });
-      
-      if (error) throw error;
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/site-settings', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ key: 'SYS_CATEGORY_DESCRIPTIONS', value: newMap }),
+      });
+      if (!res.ok) throw new Error('Failed to save category SEO description');
       
       setCategoryDescriptions(newMap);
       setEditingCategoryDesc(null);
@@ -775,8 +861,26 @@ function AdminPortalContent() {
   };
 
   useEffect(() => {
-    if (!user || profile?.role !== 'admin') return;
+    if (!user || profile?.role !== 'admin') {
+      setRequires2fa(false);
+      return;
+    }
     fetchPromoConfig();
+    let cancelled = false;
+    (async () => {
+      try {
+        const headers = await getAdminAuthHeaders();
+        const res = await fetch('/api/admin/security', { headers, cache: 'no-store' });
+        const data = await res.json();
+        if (!cancelled && data?.twoFactorRequired && !data?.twoFactorVerified) {
+          setRequires2fa(true);
+          setMasked2faEmail(data.maskedEmail || 'your admin email');
+        }
+      } catch {
+        // ignore transient network check
+      }
+    })();
+    return () => { cancelled = true; };
   }, [user, profile?.role]);
 
   const handleSavePromo = async () => {
@@ -1415,6 +1519,7 @@ function AdminPortalContent() {
 
         if (error) throw error;
         showNotification('Product updated successfully!');
+        logAdminActivity(`Updated product "${formName}" (₹${price})`);
       } else {
         // INSERT — add a unique suffix to the slug to prevent duplicates
         const uniqueSuffix = Date.now().toString(36).slice(-4); // e.g. "k3f2"
@@ -1428,6 +1533,7 @@ function AdminPortalContent() {
         if (error) throw error;
         productId = newProd.id;
         showNotification('Product created successfully!');
+        logAdminActivity(`Created new product "${formName}" (₹${price})`);
       }
 
       // Sync image URLs in product_images
@@ -1771,12 +1877,74 @@ function AdminPortalContent() {
     );
   }
 
-  // 🔒 ACCESS DENIED GATE
-  const isDenied = !user || profile?.role !== 'admin';
+  // 🔒 ACCESS DENIED & 2FA GATE
+  const isDenied = !user || profile?.role !== 'admin' || requires2fa;
 
   const overlayJSX = isDenied ? (
     <div className="fixed inset-0 z-[100] bg-white overflow-y-auto">
-      {!user ? (
+      {user && profile?.role === 'admin' && requires2fa ? (
+        <div className="min-h-screen bg-[#FDFBF7] text-zinc-900 flex items-center justify-center p-6 relative overflow-hidden">
+          <div className="max-w-md w-full glass-card p-8 rounded-3xl border border-zinc-200 shadow-2xl text-center space-y-6">
+            <div className="space-y-2">
+              <div className="h-12 w-12 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto mb-2">
+                <ShieldCheck className="h-6 w-6 text-emerald-600" />
+              </div>
+              <h2 className="text-2xl font-serif tracking-wide text-zinc-900">2-Step Security Check</h2>
+              <p className="text-zinc-500 text-xs leading-relaxed">
+                Enter the 6-digit security code sent to <span className="font-bold text-zinc-800">{masked2faEmail || 'your admin email'}</span>.
+              </p>
+            </div>
+
+            {adminLoginError && (
+              <div className="py-2.5 px-4 bg-red-950/20 border border-red-900/40 rounded-xl text-xs text-red-500 font-medium text-left">
+                ⚠️ {adminLoginError}
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyAdminOtp} className="space-y-4 text-left">
+              <div>
+                <label className="block text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-1.5">6-Digit Email Code</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={otpCodeInput}
+                  onChange={(e) => setOtpCodeInput(e.target.value.replace(/\D/g, ''))}
+                  className="w-full bg-zinc-100/60 border border-zinc-200 rounded-xl px-4 py-3 text-center text-lg tracking-[0.4em] font-bold text-zinc-900 focus:outline-none focus:border-emerald-500"
+                  placeholder="000000"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={otpLoading}
+                className="w-full py-2.5 rounded-xl text-xs font-semibold bg-zinc-900 text-white hover:bg-zinc-800 transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {otpLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Verify & Unlock Admin'}
+              </button>
+            </form>
+
+            <div className="flex items-center justify-between pt-2 border-t border-zinc-200 text-xs">
+              <button
+                type="button"
+                onClick={handleResendAdminOtp}
+                disabled={otpLoading}
+                className="text-emerald-700 hover:underline font-semibold cursor-pointer"
+              >
+                Send / Resend Code
+              </button>
+              <button
+                type="button"
+                onClick={handleSwitchAccount}
+                className="text-zinc-500 hover:text-zinc-900 cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : !user ? (
         <div className="min-h-screen bg-[#FDFBF7] text-zinc-900 flex items-center justify-center p-6 relative overflow-hidden">
           {/* Decorative background glows */}
           <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-brand-100 blur-[120px] rounded-full pointer-events-none -z-10" />
@@ -1947,6 +2115,16 @@ function AdminPortalContent() {
               }`}
             >
               <LayoutDashboard className="h-3.5 w-3.5" /> Orders & Analytics
+            </button>
+            <button
+              onClick={() => setActiveTab('security')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 snap-start ${
+                activeTab === 'security'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-emerald-700 hover:text-emerald-800 bg-emerald-50/80 border border-emerald-200/70'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" /> Website Security
             </button>
             <button
               onClick={() => setActiveTab('catalog')}
@@ -4253,6 +4431,10 @@ function AdminPortalContent() {
               if (prod) handleEditProductClick(prod);
             }} />
           </div>
+        )}
+
+        {activeTab === 'security' && (
+          <AdminSecurityCenter showNotification={showNotification} />
         )}
 
       </div>

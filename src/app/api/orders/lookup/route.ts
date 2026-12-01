@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -7,6 +8,9 @@ const supabaseAdmin = createClient(
 );
 
 export async function POST(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'public_orders_lookup', 15, 300_000);
+  if (rl) return rl;
+
   try {
     const body = await req.json();
     const { email, order_number } = body;

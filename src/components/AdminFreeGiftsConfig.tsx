@@ -55,11 +55,16 @@ export const AdminFreeGiftsConfig = () => {
         }
       };
 
-      if (existing) {
-        await supabase.from('site_settings').update(payload).eq('key', CONFIG_CODE);
-      } else {
-        await supabase.from('site_settings').insert([payload]);
-      }
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch('/api/admin/site-settings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error('Failed to save free gift settings');
     } catch (err) {
       console.error('Error saving config', err);
     } finally {

@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
+import { verifyAdminRequest } from '@/lib/adminSecurity';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
-);
-
-// Use real SMTP credentials from environment variables
 let transporter: nodemailer.Transporter | null = null;
 
 async function getTransporter() {
@@ -26,37 +21,28 @@ async function getTransporter() {
 }
 
 export async function POST(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'admin_shipment_update', 30, 60_000);
+  if (rl) return rl;
+
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const { orderId, trackingNumber, status, shippingProvider, customerEmail, customerName } =
+      await req.json();
 
-    const token = authHeader.replace('Bearer ', '');
-    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
-    
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user.id).single();
-    if (profile?.role !== 'admin') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
-
-    const { orderId, trackingNumber, status, shippingProvider, customerEmail, customerName } = await req.json();
+    const auth = await verifyAdminRequest(req, {
+      actionLabel: `Updated order ${String(orderId || '').slice(0, 8)} shipment → ${status || 'updated'} (${trackingNumber || 'no tracking'})`,
+    });
+    if (!auth.ok) return auth.response;
 
     if (!orderId) {
       return NextResponse.json({ error: 'Order ID is required' }, { status: 400 });
     }
 
-    // 1. Update the order in the database
-    const { error: updateError, data: orderData } = await supabaseAdmin
+    const { error: updateError, data: orderData } = await auth.supabaseAdmin
       .from('orders')
       .update({
         tracking_number: trackingNumber,
         status: status,
-        shipping_provider: shippingProvider
+        shipping_provider: shippingProvider,
       })
       .eq('id', orderId)
       .select('user_id, shipping_addresses(full_name)');
@@ -68,20 +54,21 @@ export async function POST(req: NextRequest) {
     const singleOrderData = orderData?.[0];
 
     let finalEmail = customerEmail;
-    let finalName = customerName || (singleOrderData?.shipping_addresses as any)?.full_name;
+    const finalName = customerName || (singleOrderData?.shipping_addresses as any)?.full_name;
 
     if (!finalEmail && singleOrderData?.user_id) {
-      const { data: userData } = await supabaseAdmin.auth.admin.getUserById(singleOrderData.user_id);
+      const { data: userData } = await auth.supabaseAdmin.auth.admin.getUserById(
+        singleOrderData.user_id
+      );
       if (userData?.user?.email) {
         finalEmail = userData.user.email;
       }
     }
 
-    // 2. If a tracking number is provided and status is shipped/delivered, send an email
     let emailPreviewUrl = '';
     if (trackingNumber && finalEmail && (status === 'shipped' || status === 'delivered')) {
       const mailer = await getTransporter();
-      
+
       const emailHtml = `
         <div style="font-family: sans-serif; max-w: 600px; margin: 0 auto; background: #000; color: #fff; padding: 40px; border-radius: 8px;">
           <h1 style="color: #d4af37; text-align: center; font-family: serif;">Textile Jaipur</h1>
@@ -101,7 +88,7 @@ export async function POST(req: NextRequest) {
         </div>
       `;
 
-      const info = await mailer.sendMail({
+      await mailer.sendMail({
         from: `"Textile Jaipur Dispatch" <${process.env.SMTP_USER}>`,
         to: finalEmail,
         subject: `Your Textile Jaipur Order has Shipped! (${trackingNumber})`,
@@ -111,12 +98,14 @@ export async function POST(req: NextRequest) {
       emailPreviewUrl = 'sent';
     }
 
-    return NextResponse.json({ 
-      success: true, 
-      emailSent: !!emailPreviewUrl,
-      previewUrl: emailPreviewUrl 
-    }, { status: 200 });
-
+    return NextResponse.json(
+      {
+        success: true,
+        emailSent: !!emailPreviewUrl,
+        previewUrl: emailPreviewUrl,
+      },
+      { status: 200 }
+    );
   } catch (error: any) {
     console.error('Shipment API Error:', error);
     return NextResponse.json({ error: error.message || 'Failed to update shipment' }, { status: 500 });

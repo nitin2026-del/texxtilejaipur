@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { verifyAdminRequest } from '@/lib/adminSecurity';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -20,51 +22,59 @@ export async function GET() {
       return NextResponse.json({
         standard_price: 0,
         express_price: 10,
-        is_free_shipping: true
+        is_free_shipping: true,
       });
     }
 
     return NextResponse.json({
       standard_price: data.min_order_value || 0,
       express_price: data.discount_value || 0,
-      is_free_shipping: data.usage_limit === 1
+      is_free_shipping: data.usage_limit === 1,
     });
-  } catch (err) {
+  } catch {
     return NextResponse.json({
       standard_price: 0,
       express_price: 10,
-      is_free_shipping: true
+      is_free_shipping: true,
     });
   }
 }
 
 export async function POST(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'admin_shipping_config', 20, 60_000);
+  if (rl) return rl;
+
   try {
     const { standard_price, express_price, is_free_shipping } = await req.json();
 
-    const { data: existing } = await supabaseAdmin
+    const auth = await verifyAdminRequest(req, {
+      actionLabel: `Updated global shipping rates (Free: ${Boolean(is_free_shipping)}, Std: ${standard_price}, Exp: ${express_price})`,
+    });
+    if (!auth.ok) return auth.response;
+
+    const { data: existing } = await auth.supabaseAdmin
       .from('coupons')
       .select('id')
       .eq('code', CONFIG_CODE)
-      .single();
+      .maybeSingle();
 
     const payload = {
       code: CONFIG_CODE,
       discount_type: 'fixed',
-      discount_value: express_price,
-      min_order_value: standard_price,
+      discount_value: Number(express_price) || 0,
+      min_order_value: Number(standard_price) || 0,
       usage_limit: is_free_shipping ? 1 : 0,
-      is_active: false
+      is_active: false,
     };
 
     if (existing) {
-      await supabaseAdmin.from('coupons').update(payload).eq('id', existing.id);
+      await auth.supabaseAdmin.from('coupons').update(payload).eq('id', existing.id);
     } else {
-      await supabaseAdmin.from('coupons').insert([payload]);
+      await auth.supabaseAdmin.from('coupons').insert([payload]);
     }
 
     return NextResponse.json({ success: true });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

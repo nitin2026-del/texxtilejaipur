@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Sparkles, Save, Check, Plus, Trash2, Search, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 
 interface Product {
   id: string;
@@ -98,9 +99,13 @@ export const AdminRecommendationsConfig: React.FC<AdminRecommendationsConfigProp
   const handleSave = async () => {
     setSaving(true);
     try {
+      const { data: { session } } = await supabase.auth.getSession();
       const res = await fetch('/api/admin/recommendations', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
         body: JSON.stringify({ rules })
       });
       const data = await res.json();

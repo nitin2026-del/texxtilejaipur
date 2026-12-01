@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'public_ai_size_assistant', 15, 300_000);
+  if (rl) return rl;
+
   try {
     const body = await req.json();
     const { userSize, brand, productName, material, category } = body;

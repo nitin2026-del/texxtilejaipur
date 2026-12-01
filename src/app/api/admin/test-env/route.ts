@@ -1,19 +1,15 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { verifyAdminRequest } from '@/lib/adminSecurity';
 
-export const dynamic = 'force-dynamic';
-
-export async function GET() {
-  const hasKey = !!process.env.GEMINI_API_KEY;
-  const keyLength = process.env.GEMINI_API_KEY?.length || 0;
-  const firstFew = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.substring(0, 4) : 'none';
-
+export async function GET(req: NextRequest) {
+  const auth = await verifyAdminRequest(req, { actionLabel: 'Checked server environment status' });
+  if (!auth.ok) {
+    return NextResponse.json({ error: 'Not Found' }, { status: 404 });
+  }
   return NextResponse.json({
-    success: true,
-    hasKey,
-    keyLength,
-    firstFew,
-    message: hasKey 
-      ? `Key is successfully loaded in Vercel! Length: ${keyLength}` 
-      : 'Key is STILL MISSING from Vercel.'
+    ok: true,
+    hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+    hasSmtp: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS),
+    hasServiceRole: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
   });
 }

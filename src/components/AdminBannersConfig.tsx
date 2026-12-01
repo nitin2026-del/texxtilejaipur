@@ -65,12 +65,18 @@ export const AdminBannersConfig = () => {
         }
       };
 
-      if (existing && existing.key) {
-        const { error } = await supabase.from('site_settings').update(payload).eq('key', existing.key);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('site_settings').insert([payload]);
-        if (error) throw error;
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch('/api/admin/site-settings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to save banner settings');
       }
       setMessage({ text: 'Banner settings saved successfully!', type: 'success' });
       setTimeout(() => setMessage({ text: '', type: '' }), 3000);

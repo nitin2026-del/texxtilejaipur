@@ -1,49 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { handlePaymentSuccess } from '@/lib/paymentSuccessHandler';
-
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
-);
+import { verifyAdminRequest } from '@/lib/adminSecurity';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'admin_force_payment', 10, 60_000);
+  if (rl) return rl;
+
   try {
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const token = authHeader.replace('Bearer ', '');
-    const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
-    
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { data: profile } = await supabaseAdmin.from('profiles').select('role').eq('id', user.id).single();
-    if (profile?.role !== 'admin') {
-      return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-    }
-
     const { orderId } = await req.json();
+
+    const auth = await verifyAdminRequest(req, {
+      actionLabel: `Manual admin payment override for order ${String(orderId || '').slice(0, 12)}`,
+    });
+    if (!auth.ok) return auth.response;
 
     if (!orderId) {
       return NextResponse.json({ error: 'Order ID is required' }, { status: 400 });
     }
 
     // Call fulfillment logic with skipCapi: true to prevent polluting Meta conversion metrics
-    await handlePaymentSuccess(orderId, supabaseAdmin, { skipCapi: true });
-    
-    // Create a dummy payment record to satisfy constraints
-    await supabaseAdmin
-      .from('payments')
-      .insert({
-        order_id: orderId,
-        gateway: 'admin_override',
-        amount: 0,
-        status: 'completed'
-      });
+    await handlePaymentSuccess(orderId, auth.supabaseAdmin, { skipCapi: true });
+
+    await auth.supabaseAdmin.from('payments').insert({
+      order_id: orderId,
+      gateway: 'admin_override',
+      amount: 0,
+      status: 'completed',
+    });
 
     return NextResponse.json({ success: true, message: 'Payment success simulated!' });
   } catch (error: any) {

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { supabase } from '@/lib/supabase';
 import { 
   Sparkles, 
   Search, 
@@ -68,13 +69,22 @@ export function AdminSeoStudio({ onEditProduct }: { onEditProduct?: (productId: 
     setTimeout(() => setNotification(null), 5000);
   };
 
+  const getAdminHeaders = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    return {
+      'Content-Type': 'application/json',
+      ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+    };
+  };
+
   const fetchScanData = async () => {
     setLoading(true);
     setFetchError(null);
     try {
+      const headers = await getAdminHeaders();
       const res = await fetch('/api/admin/seo-copywriting', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ action: 'scan' })
       });
       const data = await res.json();
@@ -100,9 +110,10 @@ export function AdminSeoStudio({ onEditProduct }: { onEditProduct?: (productId: 
   const handleOptimizeSingle = async (prod: AuditedProduct) => {
     setOptimizingId(prod.id);
     try {
+      const headers = await getAdminHeaders();
       const res = await fetch('/api/admin/seo-copywriting', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           action: 'single',
           productId: prod.id,
@@ -176,9 +187,10 @@ export function AdminSeoStudio({ onEditProduct }: { onEditProduct?: (productId: 
       setBatchProgress({ current: i + 1, total: unoptimized.length, activeName: prod.name });
 
       try {
+        const headers = await getAdminHeaders();
         const res = await fetch('/api/admin/seo-copywriting', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             action: 'single',
             productId: prod.id,

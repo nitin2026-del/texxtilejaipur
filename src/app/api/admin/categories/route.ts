@@ -1,70 +1,44 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { verifyAdminRequest } from '@/lib/adminSecurity';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 const UNCATEGORIZED_REGEX = /^uncategori[sz]ed$/i;
 
-function getSupabaseAdmin() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-  if (!supabaseUrl || !supabaseServiceKey) {
-    throw new Error('Missing Supabase admin environment variables');
-  }
-  return createClient(supabaseUrl, supabaseServiceKey);
-}
-
-async function verifyAdmin(req: NextRequest, supabaseAdmin: any) {
-  const authHeader = req.headers.get('Authorization');
-  if (!authHeader) {
-    return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
-  }
-
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-  if (!token) {
-    return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
-  }
-
-  const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token);
-  if (authError || !user) {
-    return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
-  }
-
-  const { data: profile } = await supabaseAdmin
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single();
-
-  if (profile?.role !== 'admin') {
-    return { error: NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 }) };
-  }
-
-  return { user };
-}
-
 export async function POST(req: NextRequest) {
-  try {
-    const supabaseAdmin = getSupabaseAdmin();
-    const auth = await verifyAdmin(req, supabaseAdmin);
-    if (auth.error) return auth.error;
+  const rl = enforceBotAndRateLimit(req, 'admin_categories', 30, 60_000);
+  if (rl) return rl;
 
+  try {
     const { name, parent_id } = await req.json();
     const trimmed = String(name || '').trim();
+
+    const auth = await verifyAdminRequest(req, {
+      actionLabel: `Created category "${trimmed.slice(0, 50)}"`,
+    });
+    if (!auth.ok) return auth.response;
 
     if (!trimmed) {
       return NextResponse.json({ error: 'Category name is required' }, { status: 400 });
     }
     if (UNCATEGORIZED_REGEX.test(trimmed)) {
-      return NextResponse.json({ error: '"Uncategorized" is reserved and cannot be created as a category' }, { status: 400 });
+      return NextResponse.json(
+        { error: '"Uncategorized" is reserved and cannot be created as a category' },
+        { status: 400 }
+      );
     }
 
-    const catSlug = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    const { data, error } = await supabaseAdmin
+    const catSlug = trimmed
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    const { data, error } = await auth.supabaseAdmin
       .from('categories')
       .insert({
         name: trimmed,
         slug: catSlug,
         description: `Artisanal garments in the ${trimmed} category`,
-        image_url: 'https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80',
+        image_url:
+          'https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80',
         parent_id: parent_id || null,
       })
       .select()
@@ -79,18 +53,22 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'admin_categories', 30, 60_000);
+  if (rl) return rl;
+
   try {
-    const supabaseAdmin = getSupabaseAdmin();
-    const auth = await verifyAdmin(req, supabaseAdmin);
-    if (auth.error) return auth.error;
-
     const body = await req.json();
+    const auth = await verifyAdminRequest(req, {
+      actionLabel: Array.isArray(body.orders)
+        ? 'Reordered store categories'
+        : `Renamed category to "${String(body.name || '').slice(0, 50)}"`,
+    });
+    if (!auth.ok) return auth.response;
 
-    // Batch reorder
     if (Array.isArray(body.orders)) {
       await Promise.all(
         body.orders.map((item: { id: string; display_order: number }) =>
-          supabaseAdmin
+          auth.supabaseAdmin
             .from('categories')
             .update({ display_order: item.display_order })
             .eq('id', item.id)
@@ -99,7 +77,6 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
-    // Rename single category
     const id = String(body.id || '').trim();
     const trimmed = String(body.name || '').trim();
     if (!id || !trimmed) {
@@ -109,8 +86,11 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Cannot rename a category to "Uncategorized"' }, { status: 400 });
     }
 
-    const newSlug = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-    const { data, error } = await supabaseAdmin
+    const newSlug = trimmed
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    const { data, error } = await auth.supabaseAdmin
       .from('categories')
       .update({ name: trimmed, slug: newSlug })
       .eq('id', id)
@@ -126,17 +106,21 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  try {
-    const supabaseAdmin = getSupabaseAdmin();
-    const auth = await verifyAdmin(req, supabaseAdmin);
-    if (auth.error) return auth.error;
+  const rl = enforceBotAndRateLimit(req, 'admin_categories', 20, 60_000);
+  if (rl) return rl;
 
+  try {
     const { id, name } = await req.json();
+    const auth = await verifyAdminRequest(req, {
+      actionLabel: `Deleted category "${String(name || id || '').slice(0, 50)}"`,
+    });
+    if (!auth.ok) return auth.response;
+
     if (!id && !name) {
       return NextResponse.json({ error: 'Category id or name is required' }, { status: 400 });
     }
 
-    let query = supabaseAdmin.from('categories').select('id, name');
+    let query = auth.supabaseAdmin.from('categories').select('id, name');
     query = id ? query.eq('id', id) : query.eq('name', name);
     const { data: catData, error: findErr } = await query.maybeSingle();
 
@@ -145,22 +129,19 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'Category not found' }, { status: 404 });
     }
 
-    // 1. Unlink products assigned to this category
-    const { error: prodUpdateErr } = await supabaseAdmin
+    const { error: prodUpdateErr } = await auth.supabaseAdmin
       .from('products')
       .update({ category_id: null })
       .eq('category_id', catData.id);
     if (prodUpdateErr) throw prodUpdateErr;
 
-    // 2. Unlink subcategories pointing to this category as parent
-    const { error: childUpdateErr } = await supabaseAdmin
+    const { error: childUpdateErr } = await auth.supabaseAdmin
       .from('categories')
       .update({ parent_id: null })
       .eq('parent_id', catData.id);
     if (childUpdateErr) throw childUpdateErr;
 
-    // 3. Delete the category row
-    const { error: deleteErr } = await supabaseAdmin
+    const { error: deleteErr } = await auth.supabaseAdmin
       .from('categories')
       .delete()
       .eq('id', catData.id);

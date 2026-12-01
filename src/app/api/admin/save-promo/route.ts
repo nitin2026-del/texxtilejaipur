@@ -1,13 +1,15 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { verifyAdminRequest } from '@/lib/adminSecurity';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
 function getSupabaseClient(preferServiceRole = true) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const key = preferServiceRole
-    ? (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '')
-    : (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '');
+    ? process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
+    : process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
   if (!supabaseUrl || !key) return null;
   return createClient(supabaseUrl, key);
 }
@@ -36,34 +38,11 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const rl = enforceBotAndRateLimit(request, 'admin_save_promo', 20, 60_000);
+  if (rl) return rl;
+
   try {
     const payload = await request.json();
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-    if (!supabaseUrl || !supabaseServiceKey) {
-      return NextResponse.json({ error: 'Missing environment variables' }, { status: 500 });
-    }
-    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
-
-    // If Authorization header is present, verify admin role
-    const authHeader = request.headers.get('Authorization');
-    if (authHeader) {
-      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-      if (token) {
-        const { data: { user }, error: authErr } = await supabaseAdmin.auth.getUser(token);
-        if (authErr || !user) {
-          return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-        const { data: profile } = await supabaseAdmin
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .single();
-        if (profile?.role !== 'admin') {
-          return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
-        }
-      }
-    }
 
     const sanitized = {
       is_active: Boolean(payload?.is_active),
@@ -72,6 +51,11 @@ export async function POST(request: NextRequest) {
       reward_category: String(payload?.reward_category ?? '').trim(),
     };
 
+    const auth = await verifyAdminRequest(request, {
+      actionLabel: `Updated Combo Offer (${sanitized.is_active ? 'Enabled' : 'Disabled'}: Buy ${sanitized.required_qty} → Free ${sanitized.reward_category || 'None'})`,
+    });
+    if (!auth.ok) return auth.response;
+
     if (sanitized.is_active && !sanitized.reward_category) {
       return NextResponse.json(
         { error: 'Please select a Free Reward Category before enabling the promotion.' },
@@ -79,11 +63,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { error } = await supabaseAdmin.from('site_settings').upsert({
-      key: 'SYS_COMBO_OFFER',
-      value: sanitized,
-      updated_at: new Date().toISOString()
-    }, { onConflict: 'key' });
+    const { error } = await auth.supabaseAdmin.from('site_settings').upsert(
+      {
+        key: 'SYS_COMBO_OFFER',
+        value: sanitized,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
     if (error) throw error;
     return NextResponse.json({ success: true, config: sanitized });
   } catch (error: any) {

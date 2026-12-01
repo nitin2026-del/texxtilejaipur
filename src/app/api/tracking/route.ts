@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 const UPS_OAUTH_URL = 'https://onlinetools.ups.com/security/v1/oauth/token';
 const UPS_TRACKING_URL = 'https://onlinetools.ups.com/api/track/v1/details';
@@ -32,6 +33,9 @@ async function getUpsToken() {
 }
 
 export async function POST(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'public_ups_tracking', 20, 300_000);
+  if (rl) return rl;
+
   try {
     const { trackingNumber } = await req.json();
 

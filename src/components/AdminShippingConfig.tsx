@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Loader2, Save, Truck } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 
 export function AdminShippingConfig() {
   const [loading, setLoading] = useState(true);
@@ -36,9 +37,13 @@ export function AdminShippingConfig() {
     setMessage('');
     
     try {
+      const { data: { session } } = await supabase.auth.getSession();
       const res = await fetch('/api/shipping-config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
         body: JSON.stringify(config)
       });
       
