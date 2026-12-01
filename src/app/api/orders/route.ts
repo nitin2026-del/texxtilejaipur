@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getCookieFromHeader, saveAdClickToVault, lookupAdClickFromVault } from '@/lib/metaVault';
+import { doesItemQualifyForCombo, isItemMatchingRewardCategory } from '@/utils/promoUtils';
 
 // Initialize a server-side Supabase client for admin operations
 const supabaseAdmin = createClient(
@@ -93,11 +94,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. Fetch real product prices from DB to prevent client forgery
-    const productIds = items.map((i: any) => i.id);
+    // 2. Fetch real product prices & categories from DB to prevent client forgery
+    const productIds = Array.from(new Set(items.map((i: any) => i.id).filter(Boolean)));
     const { data: realProducts, error: prodError } = await supabaseAdmin
       .from('products')
-      .select('id, price, sale_price, category:category_id(name)')
+      .select('id, name, price, sale_price, category:category_id(name)')
       .in('id', productIds);
 
     if (prodError) {
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest) {
     // Fetch Combo Offer Settings for secure backend validation
     const { data: comboSetting } = await supabaseAdmin.from('site_settings').select('value').eq('key', 'SYS_COMBO_OFFER').maybeSingle();
     const comboOffer = comboSetting?.value;
-    
+
     let eligibleCount = 0;
     if (comboOffer && comboOffer.is_active) {
       items.forEach((item: any) => {
@@ -116,54 +117,75 @@ export async function POST(req: NextRequest) {
         const realProduct = realProducts?.find((p) => p.id === item.id);
         if (!realProduct) return;
         const catName = Array.isArray(realProduct.category) ? realProduct.category[0]?.name : (realProduct.category as any)?.name;
-        
-        const rewardCat = comboOffer.reward_category?.toLowerCase();
-        if (rewardCat && catName?.toLowerCase() === rewardCat) return;
+        const qty = Math.max(1, parseInt(String(item.quantity ?? '1'), 10) || 1);
 
-        const reqCat = comboOffer.required_category?.toLowerCase();
-        if (!reqCat || reqCat === '' || catName?.toLowerCase() === reqCat) {
-          eligibleCount += item.quantity;
+        if (doesItemQualifyForCombo({ category: catName, name: realProduct.name, isFreeGift: false }, comboOffer)) {
+          eligibleCount += qty;
         }
       });
     }
-    const isComboEligible = comboOffer && comboOffer.is_active && eligibleCount >= (comboOffer.required_qty || 2);
+    const isComboEligible = Boolean(
+      comboOffer &&
+      comboOffer.is_active &&
+      comboOffer.reward_category &&
+      eligibleCount >= (Number(comboOffer.required_qty) || 2)
+    );
 
     let realSubtotalInr = 0;
     let claimedFreeGifts = 0;
+    const secureOrderItems: Array<{
+      product_id: string;
+      quantity: number;
+      price_at_time: number;
+      selectedRingUrl?: string;
+    }> = [];
 
-    const secureOrderItems = items.map((item: any) => {
+    for (const item of items) {
       const realProduct = realProducts?.find((p) => p.id === item.id);
-      
+
       if (!realProduct) {
+        if (item.isFreeGift) {
+          // Never crash or bill for an obsolete/deleted free gift item
+          continue;
+        }
         throw new Error(`Product pricing error for item ID: ${item.id}`);
       }
-      
-      let securePrice = realProduct.sale_price || realProduct.price;
-      
-      // Securely zero out price for free gift
-      if (item.isFreeGift && isComboEligible) {
-        const catName = Array.isArray(realProduct.category) ? realProduct.category[0]?.name : (realProduct.category as any)?.name;
-        const rewardCat = comboOffer.reward_category?.toLowerCase();
-        
-        // Verify this product is ACTUALLY from the reward category
-        if (rewardCat && catName?.toLowerCase() === rewardCat) {
-          if (claimedFreeGifts < 1) {
-             securePrice = 0;
-             item.quantity = 1; // Forcibly limit quantity to 1 to prevent mass theft
-             claimedFreeGifts++;
-          }
+
+      const catName = Array.isArray(realProduct.category) ? realProduct.category[0]?.name : (realProduct.category as any)?.name;
+
+      // Handle Free Gift items strictly: NEVER silently convert a free gift into a paid charge
+      if (item.isFreeGift) {
+        if (
+          isComboEligible &&
+          claimedFreeGifts < 1 &&
+          isItemMatchingRewardCategory(catName, comboOffer.reward_category)
+        ) {
+          claimedFreeGifts++;
+          secureOrderItems.push({
+            product_id: item.id,
+            quantity: 1,
+            price_at_time: 0,
+            selectedRingUrl: item.selectedRingUrl
+          });
         }
+        continue;
       }
 
-      realSubtotalInr += securePrice * item.quantity;
-      
-      return {
+      const qty = Math.max(1, parseInt(String(item.quantity ?? '1'), 10) || 1);
+      const securePrice = Number(realProduct.sale_price || realProduct.price || 0);
+      realSubtotalInr += securePrice * qty;
+
+      secureOrderItems.push({
         product_id: item.id,
-        quantity: item.quantity,
+        quantity: qty,
         price_at_time: securePrice,
         selectedRingUrl: item.selectedRingUrl
-      };
-    });
+      });
+    }
+
+    if (secureOrderItems.length === 0) {
+      return NextResponse.json({ error: 'No valid purchasable items in cart' }, { status: 400 });
+    }
 
     // Securely calculate final order total on the backend
     let finalTotalInr = realSubtotalInr;

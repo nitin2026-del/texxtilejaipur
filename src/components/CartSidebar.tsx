@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
-import { X, ShoppingBag, Plus, Minus, Trash2, ShieldCheck, ArrowRight, Info, Sparkles, Video } from 'lucide-react';
+import { X, ShoppingBag, Plus, Minus, Trash2, ShieldCheck, ArrowRight, Info, Sparkles, Video, Check, RefreshCw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getOptimizedUrl } from '@/utils/imageUtils';
+import { getRequiredCategoryLabel } from '@/utils/promoUtils';
 interface CartSidebarProps {
   isOpen: boolean;
   onClose: () => void;
@@ -15,12 +16,13 @@ interface CartSidebarProps {
 }
 
 export const CartSidebar: React.FC<CartSidebarProps> = ({ isOpen, onClose, onCheckout }) => {
-  const { cart, computedCart, removeFromCart, updateQuantity, formatPrice, getCartSubtotalInr, getCartTotalInr, appliedCoupon, applyCoupon, removeCoupon, comboOffer, isEligibleForFreeGift, eligibleCountForFreeGift, hasClaimedFreeGift, addFreeGift } = useCart();
+  const { cart, computedCart, removeFromCart, updateQuantity, formatPrice, getCartSubtotalInr, getCartTotalInr, appliedCoupon, applyCoupon, removeCoupon, comboOffer, refreshComboOffer, isEligibleForFreeGift, eligibleCountForFreeGift, hasClaimedFreeGift, claimedFreeGiftId, addFreeGift, removeFreeGift } = useCart();
   const { userTier, tierDiscountPercentage } = useAuth();
   const router = useRouter();
   const [couponCode, setCouponCode] = useState('');
   const [couponMsg, setCouponMsg] = useState({ type: '', text: '' });
   const [checkoutError, setCheckoutError] = useState('');
+  const [showGiftPicker, setShowGiftPicker] = useState(false);
 
   const handleCheckoutClick = () => {
     const paidToteBagsCount = computedCart.reduce((sum, item) => {
@@ -43,39 +45,62 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({ isOpen, onClose, onChe
   const [suggestedProducts, setSuggestedProducts] = useState<any[]>([]);
   const [shippingConfig, setShippingConfig] = useState<{ standard_price: number; is_free_shipping: boolean } | null>(null);
   const [rewardProducts, setRewardProducts] = useState<any[]>([]);
+  const [rewardLoading, setRewardLoading] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
+    refreshComboOffer();
     fetch('/api/shipping-config')
       .then(res => res.json())
       .then(data => setShippingConfig(data))
       .catch(console.error);
-  }, [isOpen]);
+  }, [isOpen, refreshComboOffer]);
 
-  // Fetch reward products as soon as comboOffer is loaded and active
+  // Fetch all active, in-stock reward products (keep loaded even after claiming so customer can change/swap anytime)
   useEffect(() => {
     if (!isOpen) return;
-    if (comboOffer?.is_active && comboOffer?.reward_category && !hasClaimedFreeGift) {
+    if (comboOffer?.is_active && comboOffer?.reward_category) {
+      setRewardLoading(true);
       supabase
         .from('products')
-        .select('id, name, price, categories!inner(name), product_images(url)')
-        .eq('categories.name', comboOffer.reward_category)
-        .limit(10)
+        .select('id, name, price, stock, stock_quantity, display_rank, categories!inner(name), product_images(url, is_primary, display_order)')
+        .ilike('categories.name', String(comboOffer.reward_category).trim())
+        .order('display_rank', { ascending: true, nullsFirst: false })
+        .limit(50)
         .then(({ data, error }) => {
           if (data && !error) {
-            const mappedData = data.map((p: any) => ({
-              id: p.id,
-              name: p.name,
-              sku: `HT-${p.id.slice(0, 8).toUpperCase()}`,
-              price: p.price,
-              categories: p.categories,
-              images: p.product_images?.map((img: any) => img.url) || []
-            }));
+            const inStock = (data as any[]).filter((p) => {
+              const qty = p.stock_quantity ?? p.stock ?? 1;
+              return qty > 0;
+            });
+            const mappedData = inStock.map((p: any) => {
+              const validImgs = (p.product_images || [])
+                .filter((img: any) => img?.url && !/\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(img.url))
+                .sort((a: any, b: any) => {
+                  if (a.is_primary && !b.is_primary) return -1;
+                  if (!a.is_primary && b.is_primary) return 1;
+                  return (a.display_order || 0) - (b.display_order || 0);
+                })
+                .map((img: any) => img.url);
+
+              const catObj = Array.isArray(p.categories) ? p.categories[0] : p.categories;
+              return {
+                id: p.id,
+                name: p.name,
+                sku: `HT-${p.id.slice(0, 8).toUpperCase()}`,
+                price: p.price,
+                categories: catObj,
+                images: validImgs
+              };
+            });
             setRewardProducts(mappedData);
           }
+          setRewardLoading(false);
         });
+    } else {
+      setRewardProducts([]);
     }
-  }, [comboOffer, hasClaimedFreeGift, isOpen]);
+  }, [comboOffer?.is_active, comboOffer?.reward_category, isOpen]);
 
   const goToProduct = (id: string) => {
     onClose();
@@ -114,60 +139,138 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({ isOpen, onClose, onChe
             </div>
 
             {/* Combo Offer Gift Section - fixed above cart items */}
-            {cart.length > 0 && eligibleCountForFreeGift > 0 && !hasClaimedFreeGift && comboOffer?.reward_category && (
-              <div className="px-3 sm:px-4 py-2 sm:py-3 border-b border-zinc-800 bg-zinc-950 shrink-0 max-h-[40vh] overflow-y-auto">
-                <div className="bg-gradient-to-r from-pink-950/40 to-zinc-900/60 border border-pink-500/20 rounded-xl p-3">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Sparkles className="h-3.5 w-3.5 text-pink-400" />
-                    <h4 className="text-xs font-bold text-pink-100">
-                      {isEligibleForFreeGift 
-                        ? "Choose Your Complimentary Gift!"
-                        : `Add ${comboOffer.required_qty - eligibleCountForFreeGift} more ${comboOffer.required_category || 'item'}${comboOffer.required_qty - eligibleCountForFreeGift > 1 ? 's' : ''} to unlock a free gift!`}
-                    </h4>
-                  </div>
-                  <div className="flex overflow-x-auto gap-2 pb-1 snap-x hide-scrollbar">
-                    {rewardProducts.length > 0 ? rewardProducts.map(p => (
-                      <div key={p.id} className="min-w-[100px] max-w-[100px] bg-zinc-950 border border-zinc-800 rounded-lg overflow-hidden snap-start flex flex-col">
-                        <img src={getOptimizedUrl(p.images?.[0], 200)} alt={p.name} className={`h-20 w-full object-cover ${!isEligibleForFreeGift ? 'opacity-40 grayscale' : ''}`} />
-                        <div className="p-1.5 flex-1 flex flex-col justify-between">
-                          <p className={`text-[9px] line-clamp-2 font-medium mb-1.5 ${isEligibleForFreeGift ? 'text-white' : 'text-zinc-500'}`}>{p.name}</p>
-                          {isEligibleForFreeGift ? (
-                            <button
-                              onClick={() => addFreeGift({
-                                id: p.id,
-                                sku: p.sku,
-                                name: p.name,
-                                price_inr: p.price || 0,
-                                images: p.images || [],
-                                category: p.categories?.name
-                              })}
-                              className="w-full py-1 bg-pink-600 hover:bg-pink-500 text-white text-[9px] font-bold rounded flex items-center justify-center gap-0.5 transition-colors"
-                            >
-                              <Plus className="h-2.5 w-2.5" /> FREE
-                            </button>
-                          ) : (
-                            <div className="w-full py-1 bg-zinc-800 text-zinc-600 text-[9px] font-bold rounded flex items-center justify-center">
-                              🔒
-                            </div>
-                          )}
-                        </div>
+            {cart.length > 0 && eligibleCountForFreeGift > 0 && comboOffer?.is_active && comboOffer?.reward_category && (() => {
+              const requiredQty = Number(comboOffer.required_qty) || 2;
+              const remainingQty = Math.max(0, requiredQty - eligibleCountForFreeGift);
+              const isPickerExpanded = !hasClaimedFreeGift || showGiftPicker;
+
+              return (
+                <div className="px-3 sm:px-4 py-2 sm:py-3 border-b border-zinc-800 bg-zinc-950 shrink-0 max-h-[42vh] overflow-y-auto">
+                  <div className="bg-gradient-to-r from-pink-950/40 to-zinc-900/60 border border-pink-500/20 rounded-xl p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Sparkles className="h-3.5 w-3.5 text-pink-400 shrink-0" />
+                        <h4 className="text-xs font-bold text-pink-100 truncate">
+                          {isEligibleForFreeGift
+                            ? hasClaimedFreeGift
+                              ? 'Complimentary Gift Selected!'
+                              : 'Choose Your Complimentary Gift!'
+                            : `Add ${remainingQty} more ${getRequiredCategoryLabel(comboOffer.required_category, remainingQty > 1)} to unlock a free gift!`}
+                        </h4>
                       </div>
-                    )) : (
-                      Array.from({ length: 4 }).map((_, i) => (
-                        <div key={i} className="min-w-[100px] max-w-[100px] bg-zinc-950 border border-zinc-800 rounded-lg overflow-hidden snap-start flex flex-col animate-pulse">
-                          <div className="h-20 w-full bg-zinc-800" />
-                          <div className="p-1.5 flex-1 flex flex-col justify-between">
-                            <div className="h-2.5 bg-zinc-800 rounded w-full mb-1" />
-                            <div className="h-2.5 bg-zinc-800 rounded w-2/3 mb-1.5" />
-                            <div className="h-5 bg-zinc-800 rounded w-full" />
-                          </div>
+                      {isEligibleForFreeGift && hasClaimedFreeGift && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setShowGiftPicker((prev) => !prev)}
+                            className="px-2 py-1 rounded bg-pink-600/20 hover:bg-pink-600/35 border border-pink-500/30 text-[10px] font-bold text-pink-200 transition-colors flex items-center gap-1"
+                          >
+                            <RefreshCw className="h-2.5 w-2.5" />
+                            {showGiftPicker ? 'Hide' : 'Change'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              removeFreeGift();
+                              setShowGiftPicker(false);
+                            }}
+                            className="px-2 py-1 rounded bg-zinc-900 hover:bg-red-950/50 border border-zinc-700 hover:border-red-500/40 text-[10px] font-semibold text-zinc-300 hover:text-red-300 transition-colors"
+                          >
+                            Deselect
+                          </button>
                         </div>
-                      ))
+                      )}
+                    </div>
+
+                    {isPickerExpanded && (
+                      <div className="flex overflow-x-auto gap-2 pb-1 mt-2.5 snap-x hide-scrollbar">
+                        {rewardProducts.length > 0 ? rewardProducts.map(p => {
+                          const isSelectedGift = Boolean(claimedFreeGiftId && claimedFreeGiftId === p.id);
+                          return (
+                            <div
+                              key={p.id}
+                              className={`min-w-[104px] max-w-[104px] bg-zinc-950 rounded-lg overflow-hidden snap-start flex flex-col border transition-colors ${
+                                isSelectedGift
+                                  ? 'border-pink-500 ring-1 ring-pink-500/50'
+                                  : 'border-zinc-800'
+                              }`}
+                            >
+                              <img
+                                src={getOptimizedUrl(p.images?.[0], 200)}
+                                alt={p.name}
+                                className={`h-20 w-full object-cover ${!isEligibleForFreeGift ? 'opacity-40 grayscale' : ''}`}
+                              />
+                              <div className="p-1.5 flex-1 flex flex-col justify-between">
+                                <p className={`text-[9px] line-clamp-2 font-medium mb-1.5 ${isEligibleForFreeGift ? 'text-white' : 'text-zinc-500'}`}>
+                                  {p.name}
+                                </p>
+                                {isEligibleForFreeGift ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (isSelectedGift) {
+                                        removeFreeGift();
+                                      } else {
+                                        addFreeGift({
+                                          id: p.id,
+                                          sku: p.sku,
+                                          name: p.name,
+                                          price_inr: p.price || 0,
+                                          images: p.images || [],
+                                          category: p.categories?.name || comboOffer.reward_category
+                                        });
+                                        setShowGiftPicker(false);
+                                      }
+                                    }}
+                                    className={`w-full py-1 text-[9px] font-bold rounded flex items-center justify-center gap-0.5 transition-colors ${
+                                      isSelectedGift
+                                        ? 'bg-emerald-600 hover:bg-red-600 text-white'
+                                        : 'bg-pink-600 hover:bg-pink-500 text-white'
+                                    }`}
+                                    title={isSelectedGift ? 'Click to deselect this free gift' : 'Select this complimentary gift'}
+                                  >
+                                    {isSelectedGift ? (
+                                      <>
+                                        <Check className="h-2.5 w-2.5" /> Selected
+                                      </>
+                                    ) : hasClaimedFreeGift ? (
+                                      <>
+                                        <RefreshCw className="h-2.5 w-2.5" /> Swap
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus className="h-2.5 w-2.5" /> FREE
+                                      </>
+                                    )}
+                                  </button>
+                                ) : (
+                                  <div className="w-full py-1 bg-zinc-800 text-zinc-600 text-[9px] font-bold rounded flex items-center justify-center">
+                                    🔒
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }) : rewardLoading ? (
+                          Array.from({ length: 4 }).map((_, i) => (
+                            <div key={i} className="min-w-[100px] max-w-[100px] bg-zinc-950 border border-zinc-800 rounded-lg overflow-hidden snap-start flex flex-col animate-pulse">
+                              <div className="h-20 w-full bg-zinc-800" />
+                              <div className="p-1.5 flex-1 flex flex-col justify-between">
+                                <div className="h-2.5 bg-zinc-800 rounded w-full mb-1" />
+                                <div className="h-2.5 bg-zinc-800 rounded w-2/3 mb-1.5" />
+                                <div className="h-5 bg-zinc-800 rounded w-full" />
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-[11px] text-zinc-400 py-2">No complimentary gifts currently in stock.</p>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Cart Items - scrollable */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 sm:space-y-4 min-h-0">
@@ -181,8 +284,12 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({ isOpen, onClose, onChe
                 <>
                   {computedCart.map((item) => (
                     <div 
-                      key={item.id}
-                      className="flex gap-4 p-3 rounded-lg bg-zinc-900/40 border border-zinc-800/40 relative group"
+                      key={`${item.id}-${item.isFreeGift ? 'free-gift' : 'paid'}`}
+                      className={`flex gap-4 p-3 rounded-lg relative group border ${
+                        item.isFreeGift
+                          ? 'bg-pink-950/20 border-pink-500/30'
+                          : 'bg-zinc-900/40 border-zinc-800/40'
+                      }`}
                     >
                     {/* Item Image - clickable to product page */}
                     <button onClick={() => goToProduct(item.id)} className="h-20 w-20 rounded-md overflow-hidden bg-zinc-800 shrink-0 block hover:opacity-80 transition-opacity cursor-pointer">
@@ -202,7 +309,7 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({ isOpen, onClose, onChe
                       </div>
 
                       <div className="flex items-center justify-between mt-2">
-                        {/* Quantity controls */}
+                        {/* Quantity controls or Free Gift controls */}
                         {!item.isFreeGift ? (
                           <div className="flex items-center border border-zinc-800 bg-zinc-950 rounded-md">
                             <button
@@ -222,9 +329,20 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({ isOpen, onClose, onChe
                             </button>
                           </div>
                         ) : (
-                          <span className="text-[10px] font-bold tracking-wider text-pink-500 bg-pink-500/10 px-2 py-1 rounded border border-pink-500/20 uppercase">
-                            Free Gift
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold tracking-wider text-pink-400 bg-pink-500/10 px-2 py-1 rounded border border-pink-500/20 uppercase">
+                              Free Gift
+                            </span>
+                            {rewardProducts.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setShowGiftPicker((prev) => !prev)}
+                                className="text-[10px] font-semibold text-zinc-300 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 px-2 py-1 rounded transition-colors"
+                              >
+                                {showGiftPicker ? 'Done' : 'Change'}
+                              </button>
+                            )}
+                          </div>
                         )}
 
                         {/* Price */}
@@ -234,16 +352,22 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({ isOpen, onClose, onChe
                       </div>
                     </div>
 
-                    {/* Remove button */}
-                    {!item.isFreeGift && (
-                      <button
-                        onClick={() => removeFromCart(item.id)}
-                        className="absolute top-2.5 right-2.5 p-1 text-zinc-600 hover:text-red-500 transition-colors bg-zinc-900 rounded-md"
-                        aria-label="Remove item"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                    {/* Remove button (works for both paid items and free gift!) */}
+                    <button
+                      onClick={() => {
+                        if (item.isFreeGift) {
+                          removeFreeGift();
+                          setShowGiftPicker(false);
+                        } else {
+                          removeFromCart(item.id, false);
+                        }
+                      }}
+                      className="absolute top-2.5 right-2.5 p-1 text-zinc-500 hover:text-red-500 transition-colors bg-zinc-900 rounded-md"
+                      aria-label={item.isFreeGift ? 'Remove free gift' : 'Remove item'}
+                      title={item.isFreeGift ? 'Deselect free gift' : 'Remove item'}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ))}
                 </>

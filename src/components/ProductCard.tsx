@@ -29,7 +29,7 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({ product, onCartOpen }) => {
   const { cart, addToCart, formatPrice } = useCart();
   const router = useRouter();
-  const isInCart = cart.some((item) => item.id === product.id);
+  const isInCart = cart.some((item) => item.id === product.id && !item.isFreeGift);
   const [wishlisted, setWishlisted] = useState(false);
   const [shareToast, setShareToast] = useState(false);
   const [isHovered, setIsHovered] = useState(false);

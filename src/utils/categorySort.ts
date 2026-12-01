@@ -6,8 +6,14 @@ export const CUSTOM_CATEGORY_ORDER = [
   'kimonos'
 ];
 
+export function isUncategorizedCategory(name?: string | null): boolean {
+  return !name || /^uncategori[sz]ed$/i.test(name.trim());
+}
+
 export function sortCategoriesCustom(categories: string[]): string[] {
-  return [...categories].sort((a, b) => {
+  return categories
+    .filter((c) => !isUncategorizedCategory(c))
+    .sort((a, b) => {
     // Exact or partial match (case insensitive)
     const normalizedA = a.toLowerCase().trim();
     const normalizedB = b.toLowerCase().trim();

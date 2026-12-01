@@ -539,15 +539,27 @@ function AdminPortalContent() {
     setAdminPassword('');
   };
 
+  const getAdminAuthHeaders = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    return {
+      'Content-Type': 'application/json',
+      ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {})
+    };
+  };
+
   const handleCreateCategory = async () => {
     const trimmed = newCategoryName.trim();
     if (!trimmed) {
       showNotification('Please type a category name first!', true);
       return;
     }
-    
+    if (/^uncategori[sz]ed$/i.test(trimmed)) {
+      showNotification('"Uncategorized" is reserved and cannot be created as a category.', true);
+      return;
+    }
+
     // Check if category already exists in our state
-    if (dbCategories.includes(trimmed)) {
+    if (dbCategories.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
       setFormCategory(trimmed);
       setIsCategoryModalOpen(false);
       setNewCategoryName('');
@@ -556,21 +568,18 @@ function AdminPortalContent() {
 
     setActionLoading(true);
     try {
-      const catSlug = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-      const { data, error } = await supabase
-        .from('categories')
-        .insert({
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/categories', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
           name: trimmed,
-          slug: catSlug,
-          description: `Artisanal garments in the ${trimmed} category`,
-          image_url: 'https://images.unsplash.com/photo-1544816155-12df9643f363?w=800&auto=format&fit=crop&q=80',
           parent_id: newCategoryParentId || null
         })
-        .select()
-        .single();
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to create category');
 
-      if (error) throw error;
-      
       // Update states
       const updatedCats = [...dbCategories, trimmed].sort();
       setDbCategories(updatedCats);
@@ -593,19 +602,19 @@ function AdminPortalContent() {
     const siblings = dbCategoryObjects
       .filter(c => c.parent_id === catObj.parent_id)
       .sort((a, b) => ((a.display_order || 0) - (b.display_order || 0)) || a.name.localeCompare(b.name));
-    
+
     const currentIndex = siblings.findIndex(c => c.id === catObj.id);
     const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
-    
+
     if (targetIndex < 0 || targetIndex >= siblings.length) return;
-    
+
     const newSiblings = [...siblings];
     const temp = newSiblings[currentIndex];
     newSiblings[currentIndex] = newSiblings[targetIndex];
     newSiblings[targetIndex] = temp;
-    
+
     setActionLoading(true);
-    
+
     const updatedCategories = dbCategoryObjects.map(c => {
       const siblingIndex = newSiblings.findIndex(s => s.id === c.id);
       if (siblingIndex !== -1 && c.parent_id === catObj.parent_id) {
@@ -613,35 +622,54 @@ function AdminPortalContent() {
       }
       return c;
     });
-    
+
     // Also sort the updatedCategories so they immediately reflect in the UI correctly
     updatedCategories.sort((a, b) => ((a.display_order || 0) - (b.display_order || 0)) || a.name.localeCompare(b.name));
     setDbCategoryObjects(updatedCategories);
 
-    const updates = newSiblings.map((s, idx) => {
-      return supabase.from('categories').update({ display_order: idx }).eq('id', s.id);
-    });
-    
-    await Promise.all(updates);
-    setActionLoading(false);
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/categories', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          orders: newSiblings.map((s, idx) => ({ id: s.id, display_order: idx }))
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to reorder categories');
+    } catch (err: any) {
+      console.error('Error reordering categories:', err);
+      showNotification(err.message || 'Failed to reorder categories', true);
+      fetchDashboardData();
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const handleRenameCategory = async (catObj: any) => {
     const newName = window.prompt(`Enter new name for category "${catObj.name}":`, catObj.name);
     if (!newName || newName.trim() === '' || newName.trim() === catObj.name) return;
+    if (/^uncategori[sz]ed$/i.test(newName.trim())) {
+      showNotification('Cannot rename a category to "Uncategorized".', true);
+      return;
+    }
 
     setActionLoading(true);
     try {
-      const newSlug = newName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-      const { error } = await supabase
-        .from('categories')
-        .update({ name: newName.trim(), slug: newSlug })
-        .eq('id', catObj.id);
+      const trimmed = newName.trim();
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/categories', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ id: catObj.id, name: trimmed })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to rename category');
 
-      if (error) throw error;
-      
-      setDbCategoryObjects(prev => prev.map(c => c.id === catObj.id ? { ...c, name: newName.trim(), slug: newSlug } : c));
-      setDbCategories(prev => prev.map(n => n === catObj.name ? newName.trim() : n));
+      const newSlug = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      setDbCategoryObjects(prev => prev.map(c => c.id === catObj.id ? { ...c, name: trimmed, slug: newSlug } : c));
+      setDbCategories(prev => prev.map(n => n === catObj.name ? trimmed : n));
       showNotification('Category renamed successfully!');
     } catch (err: any) {
       console.error(err);
@@ -654,8 +682,8 @@ function AdminPortalContent() {
   const handleDeleteCategory = async (categoryToDelete?: string) => {
     const target = categoryToDelete || formCategory;
     if (!target) return;
-    
-    if (dbCategories.length <= 1) {
+
+    if (dbCategories.length <= 1 && !/^uncategori[sz]ed$/i.test(target.trim())) {
       showNotification('Cannot delete the last remaining category.', true);
       return;
     }
@@ -666,44 +694,23 @@ function AdminPortalContent() {
 
     setActionLoading(true);
     try {
-      // Find the category ID from the name
-      const { data: catData, error: findErr } = await supabase
-        .from('categories')
-        .select('id')
-        .eq('name', target)
-        .maybeSingle();
+      const catObj = dbCategoryObjects.find((c) => c.name === target);
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/categories', {
+        method: 'DELETE',
+        headers,
+        body: JSON.stringify({ id: catObj?.id, name: target })
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to delete category');
 
-      if (findErr) throw findErr;
-      
-      if (catData) {
-        // 1. Uncategorize products belonging to this category (set category_id = null)
-        const { error: updateErr } = await supabase
-          .from('products')
-          .update({ category_id: null })
-          .eq('category_id', catData.id);
+      showNotification(`Category "${target}" deleted successfully.`);
 
-        if (updateErr) throw updateErr;
-
-        // 2. Delete the category from database
-        const { error: deleteErr } = await supabase
-          .from('categories')
-          .delete()
-          .eq('id', catData.id);
-
-        if (deleteErr) {
-          if (deleteErr.code === '23503') {
-            throw new Error(`Cannot delete "${target}" because it is currently assigned to one or more products. Reassign those products first.`);
-          }
-          throw deleteErr;
-        }
-
-        showNotification(`Category "${target}" deleted successfully.`);
-      }
-
-      // Update state list
+      // Update state lists immediately
       const updatedCats = dbCategories.filter((c) => c !== target);
       setDbCategories(updatedCats);
-      
+      setDbCategoryObjects((prev) => prev.filter((c) => c.name !== target));
+
       // If the deleted category was currently selected, reset it
       if (formCategory === target) {
         setFormCategory(updatedCats[0] || '');
@@ -744,16 +751,23 @@ function AdminPortalContent() {
 
   const fetchPromoConfig = async () => {
     try {
-      const { data, error } = await supabase.from('site_settings').select('value').eq('key', 'SYS_COMBO_OFFER').maybeSingle();
-      console.log('[Promo Load] DB response:', JSON.stringify(data), 'Error:', error);
+      const res = await fetch('/api/admin/save-promo', { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.config) {
+          setPromoActive(Boolean(json.config.is_active));
+          setPromoReqQty(json.config.required_qty?.toString() || '2');
+          setPromoReqCat(json.config.required_category || '');
+          setPromoRewardCat(json.config.reward_category || '');
+          return;
+        }
+      }
+      const { data } = await supabase.from('site_settings').select('value').eq('key', 'SYS_COMBO_OFFER').maybeSingle();
       if (data && data.value) {
-        console.log('[Promo Load] Setting promoActive to:', !!data.value.is_active);
-        setPromoActive(!!data.value.is_active);
+        setPromoActive(Boolean(data.value.is_active));
         setPromoReqQty(data.value.required_qty?.toString() || '2');
         setPromoReqCat(data.value.required_category || '');
         setPromoRewardCat(data.value.reward_category || '');
-      } else {
-        console.log('[Promo Load] No data found, keeping defaults');
       }
     } catch (err) {
       console.error('[Promo Load] Failed to fetch combo promo', err);
@@ -761,35 +775,35 @@ function AdminPortalContent() {
   };
 
   useEffect(() => {
-    if (!isBypassed) return;
+    if (!user || profile?.role !== 'admin') return;
     fetchPromoConfig();
-  }, [isBypassed]);
+  }, [user, profile?.role]);
 
   const handleSavePromo = async () => {
+    if (promoActive && !promoRewardCat.trim()) {
+      showNotification('Please select a Free Reward Category (e.g. COTTON TOTE BAG) before enabling the promotion.', true);
+      return;
+    }
     setActionLoading(true);
     try {
       const payload = {
         is_active: promoActive,
-        required_qty: parseInt(promoReqQty) || 2,
+        required_qty: Math.max(1, parseInt(promoReqQty, 10) || 2),
         required_category: promoReqCat,
         reward_category: promoRewardCat
       };
-      
-      console.log('[Promo Save] Saving payload:', JSON.stringify(payload));
-      
+
+      const headers = await getAdminAuthHeaders();
       const response = await fetch('/api/admin/save-promo', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload)
       });
       const data = await response.json();
-      console.log('[Promo Save] Response:', response.status, JSON.stringify(data));
       if (!response.ok) throw new Error(data.error || 'Failed to save');
 
       showNotification('Combo Offer configuration saved successfully!');
-      // Re-fetch to confirm it actually saved
       await fetchPromoConfig();
-      console.log('[Promo Save] After re-fetch, promoActive state:', promoActive);
     } catch (err: any) {
       console.error('[Promo Save] ERROR:', err);
       showNotification(err.message || 'Failed to save promo', true);
@@ -1327,28 +1341,29 @@ function AdminPortalContent() {
 
       const baseSlug = formName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
-      // Get category ID
+      // Get category ID (never auto-create a reserved "Uncategorized" category)
       let categoryId = null;
-      if (formCategory) {
-        const { data: catData, error: catErr } = await supabase
+      const trimmedFormCategory = formCategory.trim();
+      if (trimmedFormCategory && !/^uncategori[sz]ed$/i.test(trimmedFormCategory)) {
+        const { data: catData } = await supabase
           .from('categories')
           .select('id')
-          .eq('name', formCategory)
+          .eq('name', trimmedFormCategory)
           .maybeSingle();
-        
+
         if (catData) {
           categoryId = catData.id;
         } else {
-          // Insert category
-          const catSlug = formCategory.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-          const { data: newCat, error: newCatErr } = await supabase
-            .from('categories')
-            .insert({ name: formCategory, slug: catSlug })
-            .select('id')
-            .single();
-          
-          if (newCatErr) throw newCatErr;
-          categoryId = newCat.id;
+          // Insert category via admin API
+          const headers = await getAdminAuthHeaders();
+          const createRes = await fetch('/api/admin/categories', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ name: trimmedFormCategory })
+          });
+          const createJson = await createRes.json();
+          if (!createRes.ok) throw new Error(createJson.error || 'Failed to create category');
+          categoryId = createJson.category?.id || null;
         }
       }
 
@@ -1492,7 +1507,7 @@ function AdminPortalContent() {
     setFormSeoDescription(prod.seo_description || '');
     setFormSeoKeywords(prod.details?.seo_keywords?.join(', ') || '');
     setFormPriceInr(prod.price_inr?.toString() || '');
-    setFormCategory(prod.category || '');
+    setFormCategory(prod.category && !/^uncategori[sz]ed$/i.test(prod.category.trim()) ? prod.category : '');
     setFormStock(prod.stock?.toString() || '0');
     setFormImageUrl(prod.images?.join(', ') || '');
     setFormMaterial(prod.details?.material || '');
@@ -2321,6 +2336,11 @@ function AdminPortalContent() {
                                     ) : (
                                       item.products?.name || 'Handloom Garment'
                                     )} <strong className="font-mono text-zinc-500 text-[9px]">(x{item.quantity})</strong>
+                                    {(item as any).price_at_time === 0 && (
+                                      <span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded bg-pink-100 text-pink-700 border border-pink-200 text-[8px] font-bold uppercase tracking-wider">
+                                        🎁 Free Gift
+                                      </span>
+                                    )}
                                   </div>
                                 ))}
                                 {(!order.order_items || order.order_items.length === 0) && (
@@ -2829,8 +2849,11 @@ function AdminPortalContent() {
                     onChange={(e) => setFormCategory(e.target.value)}
                     className="w-full bg-white border border-zinc-200 rounded-xl py-2 px-3 text-xs text-zinc-900 focus:outline-none focus:border-violet-500"
                   >
-                    {dbCategoryObjects.filter(c => !c.parent_id).map((mainCat) => {
-                      const subs = dbCategoryObjects.filter(c => c.parent_id === mainCat.id);
+                    <option value="">-- Select Category (Uncategorized) --</option>
+                    {dbCategoryObjects
+                      .filter(c => !c.parent_id && !/^uncategori[sz]ed$/i.test(c.name.trim()))
+                      .map((mainCat) => {
+                      const subs = dbCategoryObjects.filter(c => c.parent_id === mainCat.id && !/^uncategori[sz]ed$/i.test(c.name.trim()));
                       return (
                         <React.Fragment key={mainCat.id}>
                           <option value={mainCat.name} className="font-bold">{mainCat.name}</option>
@@ -2842,9 +2865,11 @@ function AdminPortalContent() {
                         </React.Fragment>
                       );
                     })}
-                    {dbCategories.filter(name => !dbCategoryObjects.some(obj => obj.name === name)).map(cat => (
-                      <option key={cat} value={cat}>{cat}</option>
-                    ))}
+                    {dbCategories
+                      .filter(name => !/^uncategori[sz]ed$/i.test(name.trim()) && !dbCategoryObjects.some(obj => obj.name === name))
+                      .map(cat => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
                   </select>
                 </div>
                 <div>
@@ -3746,18 +3771,23 @@ function AdminPortalContent() {
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input type="checkbox" className="sr-only peer" checked={promoActive} onChange={async (e) => {
                     const newVal = e.target.checked;
+                    if (newVal && !promoRewardCat.trim()) {
+                      showNotification('Please select a Free Reward Category below first, then toggle Enable Promotion!', true);
+                      return;
+                    }
                     setPromoActive(newVal);
                     // Auto-save immediately when toggled
                     try {
                       const payload = {
                         is_active: newVal,
-                        required_qty: parseInt(promoReqQty) || 2,
+                        required_qty: Math.max(1, parseInt(promoReqQty, 10) || 2),
                         required_category: promoReqCat,
                         reward_category: promoRewardCat
                       };
+                      const headers = await getAdminAuthHeaders();
                       const response = await fetch('/api/admin/save-promo', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers,
                         body: JSON.stringify(payload)
                       });
                       const data = await response.json();
@@ -3794,13 +3824,15 @@ function AdminPortalContent() {
                       className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-pink-500 transition-colors"
                     >
                       <option value="">Any Category (Entire Store)</option>
+                      <option value="ALL_JACKETS">⭐ All Jackets (Across All Jacket Categories)</option>
+                      <option value="ALL_OUTERWEAR">All Outerwear (Jackets, Kimonos &amp; Vests)</option>
                       {dbCategories
-                        .filter(cat => !cat.toLowerCase().includes('bag'))
+                        .filter(cat => !cat.toLowerCase().includes('bag') && !/^uncategori[sz]ed$/i.test(cat.trim()))
                         .map(cat => (
                         <option key={cat} value={cat}>{cat}</option>
                       ))}
                     </select>
-                    <p className="text-xs text-zinc-400 mt-1.5">Leave as 'Any Category' for sitewide offers.</p>
+                    <p className="text-xs text-zinc-400 mt-1.5">Pick &quot;All Jackets&quot; so mixing any 2 jackets across different jacket categories qualifies.</p>
                   </div>
                 </div>
 
@@ -3812,7 +3844,7 @@ function AdminPortalContent() {
                     className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-pink-500 transition-colors"
                   >
                     <option value="">-- Select a category to offer as a gift --</option>
-                    {dbCategories.map(cat => (
+                    {dbCategories.filter(cat => !/^uncategori[sz]ed$/i.test(cat.trim())).map(cat => (
                       <option key={cat} value={cat}>{cat}</option>
                     ))}
                   </select>

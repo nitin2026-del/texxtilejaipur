@@ -200,7 +200,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         const categories = await catRes.json();
         if (Array.isArray(categories)) {
           categoryRoutes = categories
-            .filter((cat: any) => cat.name && cat.name.toLowerCase() !== 'uncategorized')
+            .filter((cat: any) => cat.name && !/^uncategori[sz]ed$/i.test(String(cat.name).trim()))
             .map((cat: any) => ({
               url: `${baseUrl}/collection?category=${encodeURIComponent(cat.name)}`,
               lastModified: now,

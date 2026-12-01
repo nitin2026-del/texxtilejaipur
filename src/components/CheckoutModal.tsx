@@ -604,13 +604,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose })
                 <div className="space-y-2 border-b border-zinc-300 pb-3 mb-3">
                   <h4 className="text-xs font-bold text-zinc-800 uppercase tracking-wider mb-2">Order Items</h4>
                   {cart.map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-3 text-sm mb-3">
-                      <img 
-                        src={getOptimizedUrl(item.images?.[0] || '', 100)} 
-                        alt={item.name} 
-                        className="w-10 h-10 rounded object-cover shadow-sm flex-shrink-0 border border-zinc-200 bg-zinc-50" 
-                      />
-                      <span className="text-zinc-800 pr-4 leading-tight">{item.quantity}x {item.name}</span>
+                    <div key={`${item.id}-${item.isFreeGift ? 'free' : 'paid'}-${idx}`} className="flex items-center justify-between gap-3 text-sm mb-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img 
+                          src={getOptimizedUrl(item.images?.[0] || '', 100)} 
+                          alt={item.name} 
+                          className="w-10 h-10 rounded object-cover shadow-sm flex-shrink-0 border border-zinc-200 bg-zinc-50" 
+                        />
+                        <div className="min-w-0">
+                          <span className="text-zinc-800 leading-tight block truncate">{item.quantity}x {item.name}</span>
+                          {item.isFreeGift && (
+                            <span className="inline-block mt-0.5 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-pink-100 text-pink-700 border border-pink-200">
+                              Complimentary Gift
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span className={`text-xs font-bold shrink-0 ${item.isFreeGift ? 'text-pink-600' : 'text-zinc-700'}`}>
+                        {item.isFreeGift ? 'FREE' : formatPrice(item.price_inr * item.quantity)}
+                      </span>
                     </div>
                   ))}
                   

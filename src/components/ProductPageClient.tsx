@@ -233,8 +233,8 @@ function ProductPageClientInner({ product: initialProduct, relatedProducts, init
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [isNavigatingBack, setIsNavigatingBack] = useState(false);
 
-  const isInCart = product ? cart.some((item) => item.id === product.id) : false;
-  const cartItem = product ? cart.find((item) => item.id === product.id) : undefined;
+  const isInCart = product ? cart.some((item) => item.id === product.id && !item.isFreeGift) : false;
+  const cartItem = product ? cart.find((item) => item.id === product.id && !item.isFreeGift) : undefined;
   const displayQuantity = cartItem ? cartItem.quantity : quantity;
 
   useEffect(() => {

@@ -31,7 +31,10 @@ export default async function Home() {
     ]);
 
     if (catRes.ok) {
-      dbCategories = await catRes.json();
+      const rawCats = await catRes.json();
+      dbCategories = Array.isArray(rawCats)
+        ? rawCats.filter((c: any) => c?.name && !/^uncategori[sz]ed$/i.test(String(c.name).trim()))
+        : [];
     }
 
     if (res.ok) {

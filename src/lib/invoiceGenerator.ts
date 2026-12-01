@@ -75,10 +75,13 @@ export async function generateInvoiceBuffer(order: any, orderItems: any[], user:
       // Items
       let position = invoiceTableTop + 30;
       for (const item of orderItems) {
-        doc.text(item.product_name || `Product ID: ${item.product_id}`, 50, position);
-        doc.text(`${item.price_at_time}`, 280, position, { width: 90, align: 'right' });
+        const isFree = Number(item.price_at_time) === 0;
+        const baseName = item.products?.name || item.product_name || `Product ID: ${item.product_id}`;
+        const displayName = isFree ? `${baseName} (Complimentary Gift)` : baseName;
+        doc.text(displayName, 50, position, { width: 220 });
+        doc.text(isFree ? 'FREE' : `${item.price_at_time}`, 280, position, { width: 90, align: 'right' });
         doc.text(`${item.quantity}`, 370, position, { width: 90, align: 'right' });
-        doc.text(`${item.price_at_time * item.quantity}`, 470, position, { width: 90, align: 'right' });
+        doc.text(isFree ? 'FREE' : `${item.price_at_time * item.quantity}`, 470, position, { width: 90, align: 'right' });
         position += 20;
       }
 

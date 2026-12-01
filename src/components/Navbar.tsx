@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { LogOut, Loader2, Sparkles, ChevronDown, X, Tags, BookOpen, Phone, Truck, Undo2, Heart, Plane } from 'lucide-react';
 import { AuthModal } from './AuthModal';
 import { InfoModal } from './InfoModal';
-import { sortCategoriesCustom } from '@/utils/categorySort';
+import { sortCategoriesCustom, isUncategorizedCategory } from '@/utils/categorySort';
 
 /* ─── Beautiful Custom SVG Icon Components ─── */
 const IconMenu = () => (
@@ -168,7 +168,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onCartOpen }) => {
         if (cached) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed)) {
-            setNavCategories(parsed.filter((c: string) => c !== 'All'));
+            setNavCategories(parsed.filter((c: string) => c !== 'All' && !isUncategorizedCategory(c)));
           }
         }
       } catch (e) {}

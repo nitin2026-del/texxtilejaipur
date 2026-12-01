@@ -15,7 +15,10 @@ export async function GET() {
       .order('display_order', { ascending: true, nullsFirst: false });
 
     if (error) throw error;
-    return NextResponse.json(data || []);
+    const filtered = (data || []).filter(
+      (c: any) => c?.name && !/^uncategori[sz]ed$/i.test(String(c.name).trim())
+    );
+    return NextResponse.json(filtered);
   } catch (err: any) {
     console.error('Fetch categories error:', err);
     return NextResponse.json([]);

@@ -51,7 +51,7 @@ export const AdminRecommendationsConfig: React.FC<AdminRecommendationsConfigProp
   // Set default category
   useEffect(() => {
     if (categories.length > 0 && !selectedCatId) {
-      const valid = categories.find(c => c.name.toLowerCase() !== 'uncategorized') || categories[0];
+      const valid = categories.find(c => !/^uncategori[sz]ed$/i.test(c.name.trim())) || categories[0];
       setSelectedCatId(valid.id);
     }
   }, [categories, selectedCatId]);
@@ -200,7 +200,7 @@ export const AdminRecommendationsConfig: React.FC<AdminRecommendationsConfigProp
             </optgroup>
             <optgroup label="Other Store Categories">
               {categories
-                .filter(cat => !['velvet suzani jacket', 'cotton suzani jacket', 'tnt suzani jacket', 'uncategorized'].includes(cat.name.toLowerCase().trim()))
+                .filter(cat => !['velvet suzani jacket', 'cotton suzani jacket', 'tnt suzani jacket'].includes(cat.name.toLowerCase().trim()) && !/^uncategori[sz]ed$/i.test(cat.name.trim()))
                 .map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name} ({products.filter(p => p.category_id === cat.id || (p.category && p.category.toLowerCase() === cat.name.toLowerCase())).length} items)

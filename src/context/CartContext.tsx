@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './AuthContext';
 import { trackMetaEvent } from '@/utils/metaTracking';
 import { supabase } from '@/lib/supabase';
+import { doesItemQualifyForCombo, isItemMatchingRewardCategory } from '@/utils/promoUtils';
 
 export interface CartItem {
   id: string;
@@ -63,7 +64,7 @@ interface CartContextType {
   currency: Currency;
   currencySymbol: string;
   addToCart: (product: CartContextProduct, quantity?: number) => void;
-  removeFromCart: (productId: string) => void;
+  removeFromCart: (productId: string, isFreeGift?: boolean) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
   setCurrency: (currency: Currency) => void;
@@ -75,11 +76,14 @@ interface CartContextType {
   applyCoupon: (code: string) => Promise<{ success: boolean; message: string; shortfallInr?: number }>;
   removeCoupon: () => void;
   comboOffer: any;
+  refreshComboOffer: () => Promise<void>;
   computedCart: CartItem[];
   eligibleCountForFreeGift: number;
   isEligibleForFreeGift: boolean;
   hasClaimedFreeGift: boolean;
+  claimedFreeGiftId: string | null;
   addFreeGift: (product: CartContextProduct) => void;
+  removeFreeGift: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -90,15 +94,46 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [currency, setCurrencyState] = useState<Currency>('USD'); // Default to international USD
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [comboOffer, setComboOffer] = useState<any>(null);
-  const [rewardProduct, setRewardProduct] = useState<CartContextProduct | null>(null);
+  const [comboOfferLoaded, setComboOfferLoaded] = useState(false);
+
+  const refreshComboOffer = React.useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/save-promo', { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.config?.is_active && json?.config?.reward_category) {
+          setComboOffer(json.config);
+        } else {
+          setComboOffer(null);
+        }
+        setComboOfferLoaded(true);
+        return;
+      }
+    } catch {
+      // Fallback to direct Supabase query below
+    }
+
+    try {
+      const { data } = await supabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', 'SYS_COMBO_OFFER')
+        .maybeSingle();
+      if (data?.value?.is_active && data?.value?.reward_category) {
+        setComboOffer(data.value);
+      } else {
+        setComboOffer(null);
+      }
+    } catch {
+      // Non-blocking
+    } finally {
+      setComboOfferLoaded(true);
+    }
+  }, []);
 
   useEffect(() => {
     // Load combo offer
-    supabase.from('site_settings').select('value').eq('key', 'SYS_COMBO_OFFER').maybeSingle().then(({ data }) => {
-      if (data && data.value && data.value.is_active) {
-        setComboOffer(data.value);
-      }
-    });
+    refreshComboOffer();
 
     // Load guest cart from localStorage
     const savedCart = localStorage.getItem('textilejaipur_cart');
@@ -165,10 +200,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addToCart = (product: CartContextProduct, quantity = 1) => {
     const parsedPriceInr = typeof product.price_inr === 'string' ? parseFloat(product.price_inr) : product.price_inr;
 
-    const existing = cart.find((item) => item.id === product.id);
+    // Never merge a paid purchase into a free gift entry of the same product ID
+    const existing = cart.find((item) => item.id === product.id && !item.isFreeGift);
     if (existing) {
       const updated = cart.map((item) =>
-        item.id === product.id ? { ...item, quantity: item.quantity + quantity } : item
+        item.id === product.id && !item.isFreeGift
+          ? { ...item, quantity: item.quantity + quantity, category: product.category || item.category }
+          : item
       );
       saveCart(updated);
     } else {
@@ -180,6 +218,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         images: product.images,
         quantity: quantity,
         category: product.category,
+        isFreeGift: false,
       };
       saveCart([...cart, newItem]);
     }
@@ -204,6 +243,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const addFreeGift = (product: CartContextProduct) => {
+    // If clicking the exact free gift that is already claimed, toggle (deselect) it
+    const alreadySelectedSame = cart.some(item => item.isFreeGift && item.id === product.id);
+    if (alreadySelectedSame) {
+      saveCart(cart.filter(item => !item.isFreeGift));
+      return;
+    }
+
     const newItem: CartItem = {
       id: product.id,
       sku: product.sku,
@@ -211,7 +257,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       price_inr: 0,
       images: product.images,
       quantity: 1,
-      category: product.category,
+      category: product.category || comboOffer?.reward_category,
       isFreeGift: true
     };
     // Remove any existing free gifts to enforce max 1 free gift per order
@@ -219,18 +265,27 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     saveCart([...filteredCart, newItem]);
   };
 
-  const removeFromCart = (productId: string) => {
-    const updated = cart.filter((item) => item.id !== productId);
+  const removeFreeGift = () => {
+    const filteredCart = cart.filter((item) => !item.isFreeGift);
+    saveCart(filteredCart);
+  };
+
+  const removeFromCart = (productId: string, isFreeGift = false) => {
+    const updated = cart.filter((item) =>
+      isFreeGift
+        ? !(item.isFreeGift && item.id === productId)
+        : !(!item.isFreeGift && item.id === productId)
+    );
     saveCart(updated);
   };
 
   const updateQuantity = (productId: string, quantity: number) => {
     if (quantity <= 0) {
-      removeFromCart(productId);
+      removeFromCart(productId, false);
       return;
     }
     const updated = cart.map((item) =>
-      item.id === productId ? { ...item, quantity } : item
+      item.id === productId && !item.isFreeGift ? { ...item, quantity } : item
     );
     saveCart(updated);
   };
@@ -251,49 +306,56 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return `${symbol}${converted.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   };
 
-  const computedCart = React.useMemo(() => {
-    if (!comboOffer || !comboOffer.is_active) return cart;
-    
-    const eligibleCount = cart.reduce((sum, item) => {
-      // Exclude free gifts from the count to prevent loops
-      if (item.isFreeGift) return sum;
-      
-      const rewardCat = comboOffer.reward_category?.toLowerCase();
-      if (rewardCat && item.category?.toLowerCase() === rewardCat) {
-        return sum;
-      }
+  // Hydrate missing category names for cart items (e.g. items added via Reels or older saved carts)
+  useEffect(() => {
+    const missingIds = Array.from(
+      new Set(
+        cart
+          .filter((item) => !item.category || item.category === 'Ethnic Wear')
+          .map((item) => item.id)
+          .filter(Boolean)
+      )
+    );
+    if (missingIds.length === 0) return;
 
-      const reqCat = comboOffer.required_category?.toLowerCase();
-      if (!reqCat || reqCat === '' || item.category?.toLowerCase() === reqCat) {
-        return sum + item.quantity;
-      }
-      return sum;
-    }, 0);
-
-    const isEligible = eligibleCount >= (comboOffer.required_qty || 2);
-
-    if (isEligible) {
-      // If eligible, ensure any item marked as FreeGift is priced at 0.
-      return cart.map(item => item.isFreeGift ? { ...item, price_inr: 0 } : item);
-    } else {
-      // If NOT eligible, completely remove any free gifts from the cart.
-      return cart.filter(item => !item.isFreeGift);
-    }
-  }, [cart, comboOffer]);
+    let cancelled = false;
+    supabase
+      .from('products')
+      .select('id, categories(name)')
+      .in('id', missingIds)
+      .then(({ data }) => {
+        if (cancelled || !Array.isArray(data) || data.length === 0) return;
+        const catMap = new Map<string, string>();
+        for (const row of data as any[]) {
+          const catName = Array.isArray(row.categories) ? row.categories[0]?.name : row.categories?.name;
+          if (row.id && catName) catMap.set(row.id, catName);
+        }
+        if (catMap.size === 0) return;
+        setCart((prev) => {
+          let changed = false;
+          const next = prev.map((item) => {
+            const resolved = catMap.get(item.id);
+            if (resolved && item.category !== resolved) {
+              changed = true;
+              return { ...item, category: resolved };
+            }
+            return item;
+          });
+          if (changed) {
+            localStorage.setItem('textilejaipur_cart', JSON.stringify(next));
+          }
+          return changed ? next : prev;
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cart]);
 
   const eligibleCountForFreeGift = React.useMemo(() => {
     if (!comboOffer || !comboOffer.is_active) return 0;
     return cart.reduce((sum, item) => {
-      if (item.isFreeGift) return sum;
-      
-      // Do not count items from the reward category towards the trigger requirement
-      const rewardCat = comboOffer.reward_category?.toLowerCase();
-      if (rewardCat && item.category?.toLowerCase() === rewardCat) {
-        return sum;
-      }
-
-      const reqCat = comboOffer.required_category?.toLowerCase();
-      if (!reqCat || reqCat === '' || item.category?.toLowerCase() === reqCat) {
+      if (doesItemQualifyForCombo(item, comboOffer)) {
         return sum + item.quantity;
       }
       return sum;
@@ -302,10 +364,81 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isEligibleForFreeGift = React.useMemo(() => {
     if (!comboOffer || !comboOffer.is_active) return false;
-    return eligibleCountForFreeGift >= (comboOffer.required_qty || 2);
+    return eligibleCountForFreeGift >= (Number(comboOffer.required_qty) || 2);
   }, [comboOffer, eligibleCountForFreeGift]);
 
-  const hasClaimedFreeGift = cart.some(item => item.isFreeGift);
+  const computedCart = React.useMemo(() => {
+    if (!comboOffer || !comboOffer.is_active || !isEligibleForFreeGift) {
+      return cart.filter((item) => !item.isFreeGift);
+    }
+
+    let seenFreeGift = false;
+    const result: CartItem[] = [];
+    for (const item of cart) {
+      if (item.isFreeGift) {
+        if (seenFreeGift) continue;
+        // If item has a known category and it does not match the active reward_category, exclude it
+        if (item.category && comboOffer.reward_category && !isItemMatchingRewardCategory(item.category, comboOffer.reward_category)) {
+          continue;
+        }
+        seenFreeGift = true;
+        result.push({ ...item, price_inr: 0, quantity: 1, isFreeGift: true });
+      } else {
+        result.push(item);
+      }
+    }
+    return result;
+  }, [cart, comboOffer, isEligibleForFreeGift]);
+
+  // Prune stale/ineligible free gift entries from persisted cart state so ghost gifts never get stuck in localStorage
+  useEffect(() => {
+    if (!comboOfferLoaded) return;
+    const freeGiftsInRawCart = cart.filter((item) => item.isFreeGift);
+    if (freeGiftsInRawCart.length === 0) return;
+
+    const shouldRemoveAll = !comboOffer || !comboOffer.is_active || !isEligibleForFreeGift;
+    if (shouldRemoveAll) {
+      saveCart(cart.filter((item) => !item.isFreeGift));
+      return;
+    }
+
+    // Ensure at most 1 valid free gift matching reward_category with quantity 1 and price 0
+    let keptOne = false;
+    let needsCleanup = false;
+    const cleaned: CartItem[] = [];
+    for (const item of cart) {
+      if (!item.isFreeGift) {
+        cleaned.push(item);
+        continue;
+      }
+      const catMismatch = Boolean(
+        item.category &&
+        comboOffer.reward_category &&
+        !isItemMatchingRewardCategory(item.category, comboOffer.reward_category)
+      );
+      if (keptOne || catMismatch) {
+        needsCleanup = true;
+        continue;
+      }
+      keptOne = true;
+      if (item.quantity !== 1 || item.price_inr !== 0) {
+        needsCleanup = true;
+        cleaned.push({ ...item, quantity: 1, price_inr: 0, isFreeGift: true });
+      } else {
+        cleaned.push(item);
+      }
+    }
+    if (needsCleanup) {
+      saveCart(cleaned);
+    }
+  }, [cart, comboOffer, comboOfferLoaded, isEligibleForFreeGift]);
+
+  const claimedFreeGift = React.useMemo(
+    () => computedCart.find((item) => item.isFreeGift) || null,
+    [computedCart]
+  );
+  const hasClaimedFreeGift = Boolean(claimedFreeGift);
+  const claimedFreeGiftId = claimedFreeGift?.id || null;
 
   const getCartSubtotalInr = () => {
     return computedCart.reduce((acc, item) => acc + item.price_inr * item.quantity, 0);
@@ -402,11 +535,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         applyCoupon,
         removeCoupon,
         comboOffer,
+        refreshComboOffer,
         computedCart,
         eligibleCountForFreeGift,
         isEligibleForFreeGift,
         hasClaimedFreeGift,
+        claimedFreeGiftId,
         addFreeGift,
+        removeFreeGift,
       }}
     >
       {children}
