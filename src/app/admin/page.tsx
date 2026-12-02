@@ -15,6 +15,7 @@ import { AdminSeoStudio } from '@/components/AdminSeoStudio';
 import { AdminVideoLooksConfig } from '@/components/AdminVideoLooksConfig';
 import { AdminRecommendationsConfig } from '@/components/AdminRecommendationsConfig';
 import { AdminSecurityCenter } from '@/components/AdminSecurityCenter';
+import { AdminPromotionsConfig } from '@/components/AdminPromotionsConfig';
 import { 
   ShieldCheck, AlertCircle, ShoppingBag, 
   Trash2, Edit, Plus, LayoutDashboard, Database, 
@@ -3932,116 +3933,10 @@ function AdminPortalContent() {
         )}
 
         {activeTab === 'promotions' && (
-          <div className="max-w-4xl mx-auto space-y-8 animate-fadeIn">
-            <div className="flex justify-between items-center mb-8">
-              <div>
-                <h2 className="text-2xl font-serif font-bold text-zinc-900 mb-1">Gift With Purchase (Combo Offers)</h2>
-                <p className="text-zinc-500 text-sm">Automatically add a free gift to a customer's cart when they buy specific items.</p>
-              </div>
-            </div>
-            
-            <div className="bg-white rounded-3xl border border-zinc-200 p-8 shadow-sm">
-              <div className="flex items-center justify-between mb-8 pb-6 border-b border-zinc-100">
-                <div>
-                  <h3 className="text-lg font-bold text-zinc-900">Enable Promotion</h3>
-                  <p className="text-sm text-zinc-500 mt-1">Turn the global promotional banner and cart logic on or off.</p>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input type="checkbox" className="sr-only peer" checked={promoActive} onChange={async (e) => {
-                    const newVal = e.target.checked;
-                    if (newVal && !promoRewardCat.trim()) {
-                      showNotification('Please select a Free Reward Category below first, then toggle Enable Promotion!', true);
-                      return;
-                    }
-                    setPromoActive(newVal);
-                    // Auto-save immediately when toggled
-                    try {
-                      const payload = {
-                        is_active: newVal,
-                        required_qty: Math.max(1, parseInt(promoReqQty, 10) || 2),
-                        required_category: promoReqCat,
-                        reward_category: promoRewardCat
-                      };
-                      const headers = await getAdminAuthHeaders();
-                      const response = await fetch('/api/admin/save-promo', {
-                        method: 'POST',
-                        headers,
-                        body: JSON.stringify(payload)
-                      });
-                      const data = await response.json();
-                      if (!response.ok) throw new Error(data.error || 'Failed to save');
-                      showNotification(newVal ? 'Promotion enabled!' : 'Promotion disabled!');
-                    } catch (err: any) {
-                      showNotification(err.message || 'Failed to save', true);
-                      setPromoActive(!newVal); // revert on failure
-                    }
-                  }} />
-                  <div className="w-14 h-7 bg-zinc-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-pink-600"></div>
-                </label>
-              </div>
-
-              <div className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-2">Required Quantity</label>
-                    <input
-                      type="number"
-                      value={promoReqQty}
-                      onChange={(e) => setPromoReqQty(e.target.value)}
-                      placeholder="e.g. 2"
-                      min="1"
-                      className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-pink-500 transition-colors"
-                    />
-                    <p className="text-xs text-zinc-400 mt-1.5">How many items the customer must buy.</p>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-2">From Category (Optional)</label>
-                    <select
-                      value={promoReqCat}
-                      onChange={(e) => setPromoReqCat(e.target.value)}
-                      className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-pink-500 transition-colors"
-                    >
-                      <option value="">Any Category (Entire Store)</option>
-                      <option value="ALL_JACKETS">⭐ All Jackets (Across All Jacket Categories)</option>
-                      <option value="ALL_OUTERWEAR">All Outerwear (Jackets, Kimonos &amp; Vests)</option>
-                      {dbCategories
-                        .filter(cat => !cat.toLowerCase().includes('bag') && !/^uncategori[sz]ed$/i.test(cat.trim()))
-                        .map(cat => (
-                        <option key={cat} value={cat}>{cat}</option>
-                      ))}
-                    </select>
-                    <p className="text-xs text-zinc-400 mt-1.5">Pick &quot;All Jackets&quot; so mixing any 2 jackets across different jacket categories qualifies.</p>
-                  </div>
-                </div>
-
-                <div className="pt-4">
-                  <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-2">Free Reward Category</label>
-                  <select
-                    value={promoRewardCat}
-                    onChange={(e) => setPromoRewardCat(e.target.value)}
-                    className="w-full bg-zinc-50 border border-zinc-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-pink-500 transition-colors"
-                  >
-                    <option value="">-- Select a category to offer as a gift --</option>
-                    {dbCategories.filter(cat => !/^uncategori[sz]ed$/i.test(cat.trim())).map(cat => (
-                      <option key={cat} value={cat}>{cat}</option>
-                    ))}
-                  </select>
-                  <p className="text-xs text-zinc-400 mt-1.5">Customers can pick any 1 product from this category for ₹0.</p>
-                </div>
-
-                <div className="pt-8 flex justify-end">
-                  <button
-                    onClick={handleSavePromo}
-                    disabled={actionLoading}
-                    className="px-8 py-3 bg-zinc-900 hover:bg-zinc-800 text-white font-bold rounded-xl flex items-center gap-2 transition-all disabled:opacity-50"
-                  >
-                    {actionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                    Save Promotion Configuration
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <AdminPromotionsConfig
+            dbCategories={dbCategories}
+            showNotification={showNotification}
+          />
         )}
 
         {activeTab === 'inquiries' && (

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getCookieFromHeader, saveAdClickToVault, lookupAdClickFromVault } from '@/lib/metaVault';
-import { doesItemQualifyForCombo, isItemMatchingRewardCategory } from '@/utils/promoUtils';
+import { evaluateComboOffer, isItemMatchingAnyRewardCategory } from '@/utils/promoUtils';
 
 // Initialize a server-side Supabase client for admin operations
 const supabaseAdmin = createClient(
@@ -106,30 +106,28 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Failed to verify products' }, { status: 500 });
     }
 
-    // Fetch Combo Offer Settings for secure backend validation
+    // Fetch Combo Offer Settings for secure backend validation (supports multiple category rules)
     const { data: comboSetting } = await supabaseAdmin.from('site_settings').select('value').eq('key', 'SYS_COMBO_OFFER').maybeSingle();
     const comboOffer = comboSetting?.value;
 
-    let eligibleCount = 0;
-    if (comboOffer && comboOffer.is_active) {
-      items.forEach((item: any) => {
-        if (item.isFreeGift) return;
+    const evaluatablePaidItems = items
+      .filter((item: any) => !item.isFreeGift)
+      .map((item: any) => {
         const realProduct = realProducts?.find((p) => p.id === item.id);
-        if (!realProduct) return;
+        if (!realProduct) return null;
         const catName = Array.isArray(realProduct.category) ? realProduct.category[0]?.name : (realProduct.category as any)?.name;
         const qty = Math.max(1, parseInt(String(item.quantity ?? '1'), 10) || 1);
+        return {
+          id: realProduct.id,
+          category: catName,
+          name: realProduct.name,
+          quantity: qty,
+          isFreeGift: false,
+        };
+      })
+      .filter(Boolean) as any[];
 
-        if (doesItemQualifyForCombo({ category: catName, name: realProduct.name, isFreeGift: false }, comboOffer)) {
-          eligibleCount += qty;
-        }
-      });
-    }
-    const isComboEligible = Boolean(
-      comboOffer &&
-      comboOffer.is_active &&
-      comboOffer.reward_category &&
-      eligibleCount >= (Number(comboOffer.required_qty) || 2)
-    );
+    const comboEval = evaluateComboOffer(evaluatablePaidItems, comboOffer);
 
     let realSubtotalInr = 0;
     let claimedFreeGifts = 0;
@@ -155,15 +153,18 @@ export async function POST(req: NextRequest) {
 
       // Handle Free Gift items strictly: NEVER silently convert a free gift into a paid charge
       if (item.isFreeGift) {
+        const requestedGiftQty = Math.max(1, parseInt(String(item.quantity ?? '1'), 10) || 1);
+        const remainingGiftSlots = Math.max(0, comboEval.maxFreeGifts - claimedFreeGifts);
         if (
-          isComboEligible &&
-          claimedFreeGifts < 1 &&
-          isItemMatchingRewardCategory(catName, comboOffer.reward_category)
+          comboEval.isEligible &&
+          remainingGiftSlots > 0 &&
+          isItemMatchingAnyRewardCategory(catName, comboEval.allowedRewardCategories)
         ) {
-          claimedFreeGifts++;
+          const approvedQty = Math.min(requestedGiftQty, remainingGiftSlots);
+          claimedFreeGifts += approvedQty;
           secureOrderItems.push({
             product_id: item.id,
-            quantity: 1,
+            quantity: approvedQty,
             price_at_time: 0,
             selectedRingUrl: item.selectedRingUrl
           });

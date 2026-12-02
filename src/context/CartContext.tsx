@@ -4,7 +4,12 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './AuthContext';
 import { trackMetaEvent } from '@/utils/metaTracking';
 import { supabase } from '@/lib/supabase';
-import { doesItemQualifyForCombo, isItemMatchingRewardCategory } from '@/utils/promoUtils';
+import {
+  ComboEvaluationResult,
+  evaluateComboOffer,
+  isItemMatchingAnyRewardCategory,
+  normalizeComboOfferConfig,
+} from '@/utils/promoUtils';
 
 export interface CartItem {
   id: string;
@@ -76,14 +81,18 @@ interface CartContextType {
   applyCoupon: (code: string) => Promise<{ success: boolean; message: string; shortfallInr?: number }>;
   removeCoupon: () => void;
   comboOffer: any;
+  comboEval: ComboEvaluationResult;
   refreshComboOffer: () => Promise<void>;
   computedCart: CartItem[];
   eligibleCountForFreeGift: number;
   isEligibleForFreeGift: boolean;
+  maxFreeGifts: number;
+  claimedFreeGiftsCount: number;
   hasClaimedFreeGift: boolean;
   claimedFreeGiftId: string | null;
+  claimedFreeGiftIds: string[];
   addFreeGift: (product: CartContextProduct) => void;
-  removeFreeGift: () => void;
+  removeFreeGift: (productId?: string) => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -101,8 +110,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await fetch('/api/admin/save-promo', { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
-        if (json?.config?.is_active && json?.config?.reward_category) {
-          setComboOffer(json.config);
+        const normalized = normalizeComboOfferConfig(json?.config);
+        if (normalized?.is_active && normalized.rules.some((r) => r.is_active && r.reward_category)) {
+          setComboOffer(normalized);
         } else {
           setComboOffer(null);
         }
@@ -119,8 +129,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .select('value')
         .eq('key', 'SYS_COMBO_OFFER')
         .maybeSingle();
-      if (data?.value?.is_active && data?.value?.reward_category) {
-        setComboOffer(data.value);
+      const normalized = normalizeComboOfferConfig(data?.value);
+      if (normalized?.is_active && normalized.rules.some((r) => r.is_active && r.reward_category)) {
+        setComboOffer(normalized);
       } else {
         setComboOffer(null);
       }
@@ -242,32 +253,113 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
+  const comboEval = React.useMemo(() => evaluateComboOffer(cart, comboOffer), [cart, comboOffer]);
+
   const addFreeGift = (product: CartContextProduct) => {
-    // If clicking the exact free gift that is already claimed, toggle (deselect) it
-    const alreadySelectedSame = cart.some(item => item.isFreeGift && item.id === product.id);
-    if (alreadySelectedSame) {
-      saveCart(cart.filter(item => !item.isFreeGift));
+    const allowedMax = Math.max(1, comboEval.maxFreeGifts || 1);
+
+    // Single-gift mode: toggle if same product clicked, swap if different product clicked
+    if (allowedMax <= 1) {
+      const alreadySelectedSame = cart.some((item) => item.isFreeGift && item.id === product.id);
+      if (alreadySelectedSame) {
+        saveCart(cart.filter((item) => !item.isFreeGift));
+        return;
+      }
+      const newItem: CartItem = {
+        id: product.id,
+        sku: product.sku,
+        name: product.name,
+        price_inr: 0,
+        images: product.images,
+        quantity: 1,
+        category: product.category || comboEval.primaryRewardCategory,
+        isFreeGift: true,
+      };
+      const filteredCart = cart.filter((item) => !item.isFreeGift);
+      saveCart([...filteredCart, newItem]);
       return;
     }
 
-    const newItem: CartItem = {
-      id: product.id,
-      sku: product.sku,
-      name: product.name,
-      price_inr: 0,
-      images: product.images,
-      quantity: 1,
-      category: product.category || comboOffer?.reward_category,
-      isFreeGift: true
-    };
-    // Remove any existing free gifts to enforce max 1 free gift per order
-    const filteredCart = cart.filter(item => !item.isFreeGift);
-    saveCart([...filteredCart, newItem]);
+    // Multi-gift mode (when stacking or reward_qty > 1)
+    const currentGiftCount = cart
+      .filter((item) => item.isFreeGift)
+      .reduce((sum, item) => sum + item.quantity, 0);
+
+    const existingGift = cart.find((item) => item.isFreeGift && item.id === product.id);
+    if (existingGift && currentGiftCount >= allowedMax) {
+      // Clicking an already-selected gift when slots are full removes 1 unit of it so customer can swap
+      const next = cart
+        .map((item) =>
+          item.isFreeGift && item.id === product.id
+            ? { ...item, quantity: item.quantity - 1 }
+            : item
+        )
+        .filter((item) => item.quantity > 0);
+      saveCart(next);
+      return;
+    }
+
+    if (currentGiftCount >= allowedMax) {
+      // Replace the oldest free gift unit with the newly chosen one
+      const nonGifts = cart.filter((item) => !item.isFreeGift);
+      const gifts = cart.filter((item) => item.isFreeGift);
+      if (gifts.length > 0) {
+        if (gifts[0].quantity > 1) {
+          gifts[0] = { ...gifts[0], quantity: gifts[0].quantity - 1 };
+        } else {
+          gifts.shift();
+        }
+      }
+      const mergedIdx = gifts.findIndex((g) => g.id === product.id);
+      if (mergedIdx >= 0) {
+        gifts[mergedIdx] = { ...gifts[mergedIdx], quantity: gifts[mergedIdx].quantity + 1 };
+      } else {
+        gifts.push({
+          id: product.id,
+          sku: product.sku,
+          name: product.name,
+          price_inr: 0,
+          images: product.images,
+          quantity: 1,
+          category: product.category || comboEval.primaryRewardCategory,
+          isFreeGift: true,
+        });
+      }
+      saveCart([...nonGifts, ...gifts]);
+      return;
+    }
+
+    if (existingGift) {
+      saveCart(
+        cart.map((item) =>
+          item.isFreeGift && item.id === product.id
+            ? { ...item, quantity: item.quantity + 1, price_inr: 0 }
+            : item
+        )
+      );
+    } else {
+      saveCart([
+        ...cart,
+        {
+          id: product.id,
+          sku: product.sku,
+          name: product.name,
+          price_inr: 0,
+          images: product.images,
+          quantity: 1,
+          category: product.category || comboEval.primaryRewardCategory,
+          isFreeGift: true,
+        },
+      ]);
+    }
   };
 
-  const removeFreeGift = () => {
-    const filteredCart = cart.filter((item) => !item.isFreeGift);
-    saveCart(filteredCart);
+  const removeFreeGift = (productId?: string) => {
+    if (productId) {
+      saveCart(cart.filter((item) => !(item.isFreeGift && item.id === productId)));
+      return;
+    }
+    saveCart(cart.filter((item) => !item.isFreeGift));
   };
 
   const removeFromCart = (productId: string, isFreeGift = false) => {
@@ -352,43 +444,36 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [cart]);
 
-  const eligibleCountForFreeGift = React.useMemo(() => {
-    if (!comboOffer || !comboOffer.is_active) return 0;
-    return cart.reduce((sum, item) => {
-      if (doesItemQualifyForCombo(item, comboOffer)) {
-        return sum + item.quantity;
-      }
-      return sum;
-    }, 0);
-  }, [cart, comboOffer]);
-
-  const isEligibleForFreeGift = React.useMemo(() => {
-    if (!comboOffer || !comboOffer.is_active) return false;
-    return eligibleCountForFreeGift >= (Number(comboOffer.required_qty) || 2);
-  }, [comboOffer, eligibleCountForFreeGift]);
+  const eligibleCountForFreeGift = comboEval.totalMatchingItems;
+  const isEligibleForFreeGift = comboEval.isEligible;
+  const maxFreeGifts = comboEval.maxFreeGifts;
 
   const computedCart = React.useMemo(() => {
-    if (!comboOffer || !comboOffer.is_active || !isEligibleForFreeGift) {
+    if (!comboEval.isActive || !comboEval.isEligible || comboEval.maxFreeGifts <= 0) {
       return cart.filter((item) => !item.isFreeGift);
     }
 
-    let seenFreeGift = false;
+    let remainingGiftSlots = comboEval.maxFreeGifts;
     const result: CartItem[] = [];
     for (const item of cart) {
       if (item.isFreeGift) {
-        if (seenFreeGift) continue;
-        // If item has a known category and it does not match the active reward_category, exclude it
-        if (item.category && comboOffer.reward_category && !isItemMatchingRewardCategory(item.category, comboOffer.reward_category)) {
+        if (remainingGiftSlots <= 0) continue;
+        if (
+          item.category &&
+          comboEval.allowedRewardCategories.length > 0 &&
+          !isItemMatchingAnyRewardCategory(item.category, comboEval.allowedRewardCategories)
+        ) {
           continue;
         }
-        seenFreeGift = true;
-        result.push({ ...item, price_inr: 0, quantity: 1, isFreeGift: true });
+        const approvedQty = Math.min(Math.max(1, item.quantity || 1), remainingGiftSlots);
+        remainingGiftSlots -= approvedQty;
+        result.push({ ...item, price_inr: 0, quantity: approvedQty, isFreeGift: true });
       } else {
         result.push(item);
       }
     }
     return result;
-  }, [cart, comboOffer, isEligibleForFreeGift]);
+  }, [cart, comboEval]);
 
   // Prune stale/ineligible free gift entries from persisted cart state so ghost gifts never get stuck in localStorage
   useEffect(() => {
@@ -396,14 +481,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const freeGiftsInRawCart = cart.filter((item) => item.isFreeGift);
     if (freeGiftsInRawCart.length === 0) return;
 
-    const shouldRemoveAll = !comboOffer || !comboOffer.is_active || !isEligibleForFreeGift;
+    const shouldRemoveAll = !comboEval.isActive || !comboEval.isEligible || comboEval.maxFreeGifts <= 0;
     if (shouldRemoveAll) {
       saveCart(cart.filter((item) => !item.isFreeGift));
       return;
     }
 
-    // Ensure at most 1 valid free gift matching reward_category with quantity 1 and price 0
-    let keptOne = false;
+    let remainingSlots = comboEval.maxFreeGifts;
     let needsCleanup = false;
     const cleaned: CartItem[] = [];
     for (const item of cart) {
@@ -413,17 +497,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       const catMismatch = Boolean(
         item.category &&
-        comboOffer.reward_category &&
-        !isItemMatchingRewardCategory(item.category, comboOffer.reward_category)
+          comboEval.allowedRewardCategories.length > 0 &&
+          !isItemMatchingAnyRewardCategory(item.category, comboEval.allowedRewardCategories)
       );
-      if (keptOne || catMismatch) {
+      if (remainingSlots <= 0 || catMismatch) {
         needsCleanup = true;
         continue;
       }
-      keptOne = true;
-      if (item.quantity !== 1 || item.price_inr !== 0) {
+      const approvedQty = Math.min(Math.max(1, item.quantity || 1), remainingSlots);
+      remainingSlots -= approvedQty;
+      if (item.quantity !== approvedQty || item.price_inr !== 0) {
         needsCleanup = true;
-        cleaned.push({ ...item, quantity: 1, price_inr: 0, isFreeGift: true });
+        cleaned.push({ ...item, quantity: approvedQty, price_inr: 0, isFreeGift: true });
       } else {
         cleaned.push(item);
       }
@@ -431,14 +516,23 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (needsCleanup) {
       saveCart(cleaned);
     }
-  }, [cart, comboOffer, comboOfferLoaded, isEligibleForFreeGift]);
+  }, [cart, comboOfferLoaded, comboEval]);
 
-  const claimedFreeGift = React.useMemo(
-    () => computedCart.find((item) => item.isFreeGift) || null,
+  const claimedFreeGifts = React.useMemo(
+    () => computedCart.filter((item) => item.isFreeGift),
     [computedCart]
   );
-  const hasClaimedFreeGift = Boolean(claimedFreeGift);
-  const claimedFreeGiftId = claimedFreeGift?.id || null;
+  const claimedFreeGiftsCount = React.useMemo(
+    () => claimedFreeGifts.reduce((sum, item) => sum + item.quantity, 0),
+    [claimedFreeGifts]
+  );
+  const hasClaimedFreeGift =
+    comboEval.maxFreeGifts > 0 && claimedFreeGiftsCount >= comboEval.maxFreeGifts;
+  const claimedFreeGiftId = claimedFreeGifts[0]?.id || null;
+  const claimedFreeGiftIds = React.useMemo(
+    () => claimedFreeGifts.map((g) => g.id),
+    [claimedFreeGifts]
+  );
 
   const getCartSubtotalInr = () => {
     return computedCart.reduce((acc, item) => acc + item.price_inr * item.quantity, 0);
@@ -535,12 +629,16 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         applyCoupon,
         removeCoupon,
         comboOffer,
+        comboEval,
         refreshComboOffer,
         computedCart,
         eligibleCountForFreeGift,
         isEligibleForFreeGift,
+        maxFreeGifts,
+        claimedFreeGiftsCount,
         hasClaimedFreeGift,
         claimedFreeGiftId,
+        claimedFreeGiftIds,
         addFreeGift,
         removeFreeGift,
       }}
