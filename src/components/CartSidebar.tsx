@@ -58,49 +58,74 @@ export const CartSidebar: React.FC<CartSidebarProps> = ({ isOpen, onClose, onChe
 
   const rewardCategoriesKey = (comboEval?.allowedRewardCategories || []).join('|');
 
-  // Fetch all active, in-stock reward products across active reward categories
+  // Fetch all active, in-stock reward products directly per reward category (never cut off by catalog display_rank)
   useEffect(() => {
     if (!isOpen) return;
-    const rewardCats = comboEval?.allowedRewardCategories || [];
+    const rewardCats = Array.from(
+      new Set((comboEval?.allowedRewardCategories || []).map((c) => c.trim()).filter(Boolean))
+    );
     if (comboEval?.isActive && rewardCats.length > 0) {
+      let cancelled = false;
       setRewardLoading(true);
-      supabase
-        .from('products')
-        .select('id, name, price, stock, stock_quantity, display_rank, categories!inner(name), product_images(url, is_primary, display_order)')
-        .order('display_rank', { ascending: true, nullsFirst: false })
-        .limit(120)
-        .then(({ data, error }) => {
-          if (data && !error) {
-            const matching = (data as any[]).filter((p) => {
-              const qty = p.stock_quantity ?? p.stock ?? 1;
-              if (qty <= 0) return false;
-              const catObj = Array.isArray(p.categories) ? p.categories[0] : p.categories;
-              return isItemMatchingAnyRewardCategory(catObj?.name, rewardCats);
-            });
-            const mappedData = matching.map((p: any) => {
-              const validImgs = (p.product_images || [])
-                .filter((img: any) => img?.url && !/\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(img.url))
-                .sort((a: any, b: any) => {
-                  if (a.is_primary && !b.is_primary) return -1;
-                  if (!a.is_primary && b.is_primary) return 1;
-                  return (a.display_order || 0) - (b.display_order || 0);
-                })
-                .map((img: any) => img.url);
-
-              const catObj = Array.isArray(p.categories) ? p.categories[0] : p.categories;
-              return {
-                id: p.id,
-                name: p.name,
-                sku: `HT-${p.id.slice(0, 8).toUpperCase()}`,
-                price: p.price,
-                categories: catObj,
-                images: validImgs
-              };
-            });
-            setRewardProducts(mappedData);
+      Promise.all(
+        rewardCats.map((rc) =>
+          supabase
+            .from('products')
+            .select('id, name, price, stock, stock_quantity, display_rank, categories!inner(name), product_images(url, is_primary, display_order)')
+            .ilike('categories.name', rc)
+            .order('display_rank', { ascending: true, nullsFirst: false })
+            .limit(50)
+        )
+      )
+        .then((results) => {
+          if (cancelled) return;
+          const seenIds = new Set<string>();
+          const combined: any[] = [];
+          for (const res of results) {
+            if (res.data && !res.error) {
+              for (const row of res.data as any[]) {
+                if (row?.id && !seenIds.has(row.id)) {
+                  seenIds.add(row.id);
+                  combined.push(row);
+                }
+              }
+            }
           }
+
+          const matching = combined.filter((p) => {
+            const qty = p.stock_quantity ?? p.stock ?? 1;
+            return qty > 0;
+          });
+
+          const mappedData = matching.map((p: any) => {
+            const validImgs = (p.product_images || [])
+              .filter((img: any) => img?.url && !/\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(img.url))
+              .sort((a: any, b: any) => {
+                if (a.is_primary && !b.is_primary) return -1;
+                if (!a.is_primary && b.is_primary) return 1;
+                return (a.display_order || 0) - (b.display_order || 0);
+              })
+              .map((img: any) => img.url);
+
+            const catObj = Array.isArray(p.categories) ? p.categories[0] : p.categories;
+            return {
+              id: p.id,
+              name: p.name,
+              sku: `HT-${p.id.slice(0, 8).toUpperCase()}`,
+              price: p.price,
+              categories: catObj,
+              images: validImgs,
+            };
+          });
+          setRewardProducts(mappedData);
           setRewardLoading(false);
+        })
+        .catch(() => {
+          if (!cancelled) setRewardLoading(false);
         });
+      return () => {
+        cancelled = true;
+      };
     } else {
       setRewardProducts([]);
     }

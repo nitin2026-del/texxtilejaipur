@@ -543,12 +543,22 @@ export const AdminPromotionsConfig: React.FC<AdminPromotionsConfigProps> = ({
 
         <button
           type="button"
-          onClick={() => persistConfig(isActive, allowStacking, rules)}
+          onClick={() => {
+            const hasEnabledRule = rules.some((r) => r.is_active && r.reward_category.trim());
+            const shouldActivate = hasEnabledRule ? true : isActive;
+            setIsActive(shouldActivate);
+            persistConfig(
+              shouldActivate,
+              allowStacking,
+              rules,
+              shouldActivate ? 'Promotion rules saved & activated!' : 'Promotion rules saved!'
+            );
+          }}
           disabled={saving}
           className="px-8 py-3.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer disabled:opacity-50"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4 text-pink-400" />}
-          Save All Promotion Rules
+          Save &amp; Activate Promotion Rules
         </button>
       </div>
     </div>
