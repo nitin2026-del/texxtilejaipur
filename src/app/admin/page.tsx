@@ -16,11 +16,13 @@ import { AdminVideoLooksConfig } from '@/components/AdminVideoLooksConfig';
 import { AdminRecommendationsConfig } from '@/components/AdminRecommendationsConfig';
 import { AdminSecurityCenter } from '@/components/AdminSecurityCenter';
 import { AdminPromotionsConfig } from '@/components/AdminPromotionsConfig';
+import { AdminCheckoutRecoveryBar } from '@/components/AdminCheckoutRecoveryBar';
+import { AdminNewsletterStudio } from '@/components/AdminNewsletterStudio';
 import { 
   ShieldCheck, AlertCircle, ShoppingBag, 
   Trash2, Edit, Plus, LayoutDashboard, Database, 
   ArrowLeft, Loader2, DollarSign, Package, Truck, 
-  CheckCircle, Save, Tag, BookOpen, ChevronUp, ChevronDown, UploadCloud, X, GripVertical, ChevronLeft, ChevronRight, Star, MessageCircleQuestion, ArrowUp, ArrowDown, ArrowRight, Search, Video, RefreshCcw, Flame, Image as ImageIcon, Sparkles, Gift
+  CheckCircle, Save, Tag, BookOpen, ChevronUp, ChevronDown, UploadCloud, X, GripVertical, ChevronLeft, ChevronRight, Star, MessageCircleQuestion, ArrowUp, ArrowDown, ArrowRight, Search, Video, RefreshCcw, Flame, Image as ImageIcon, Sparkles, Gift, Mail, Send
 } from 'lucide-react';
 
 interface Product {
@@ -179,6 +181,8 @@ function AdminPortalContent() {
   const [otpCodeInput, setOtpCodeInput] = useState('');
   const [masked2faEmail, setMasked2faEmail] = useState('');
   const [otpLoading, setOtpLoading] = useState(false);
+  const [checkoutSentMap, setCheckoutSentMap] = useState<Record<string, { email: string; sentAt: string }>>({});
+  const [sendingRecoveryOrderId, setSendingRecoveryOrderId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'catalog' | 'form' | 'categories' | 'blogs' | 'coupons' | 'inquiries' | 'behind_the_scenes' | 'newsletters' | 'reviews' | 'shipping' | 'banners' | 'promotions' | 'free_gifts' | 'seo_studio' | 'video_looks' | 'recommendations' | 'security'>('overview');
   
@@ -607,6 +611,40 @@ function AdminPortalContent() {
     }
   };
 
+  const handleSendCheckoutRecovery = async (order: Order) => {
+    const email = getOrderEmail(order);
+    if (!email) {
+      showNotification('This order has no customer email address.', true);
+      return;
+    }
+    setSendingRecoveryOrderId(order.id);
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch('/api/admin/email-campaigns', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'send_checkout_single',
+          orderId: order.id,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to send studio note');
+      setCheckoutSentMap((prev) => ({
+        ...prev,
+        [order.id]: {
+          email: email.toLowerCase(),
+          sentAt: data.sentAt || new Date().toISOString(),
+        },
+      }));
+      showNotification(`Personal studio note sent to ${email}!`);
+    } catch (err: any) {
+      showNotification(err.message || 'Failed to send recovery email', true);
+    } finally {
+      setSendingRecoveryOrderId(null);
+    }
+  };
+
   const logAdminActivity = async (description: string) => {
     try {
       const headers = await getAdminAuthHeaders();
@@ -867,6 +905,18 @@ function AdminPortalContent() {
       return;
     }
     fetchPromoConfig();
+    (async () => {
+      try {
+        const headers = await getAdminAuthHeaders();
+        const r = await fetch('/api/admin/email-campaigns', { headers, cache: 'no-store' });
+        const d = await r.json();
+        if (r.ok && d?.history?.checkoutSent) {
+          setCheckoutSentMap(d.history.checkoutSent);
+        }
+      } catch {
+        // non-blocking
+      }
+    })();
     let cancelled = false;
     (async () => {
       try {
@@ -2068,6 +2118,30 @@ function AdminPortalContent() {
 
   const lowStockCount = products.filter(p => p.stock <= 5).length;
 
+  const paidCustomerEmails = new Set(
+    orders
+      .filter((o) => o.payment_status === 'paid' || o.payment_status === 'completed')
+      .map((o) => getOrderEmail(o).toLowerCase())
+      .filter(Boolean)
+  );
+
+  const alreadyEmailedCustomerSet = new Set(
+    Object.values(checkoutSentMap).map((v) => String(v?.email || '').toLowerCase()).filter(Boolean)
+  );
+
+  const unpaidEligibleCount = (() => {
+    const uniq = new Set<string>();
+    for (const o of orders) {
+      if (o.payment_status === 'paid' || o.payment_status === 'completed') continue;
+      const em = getOrderEmail(o).toLowerCase();
+      if (!em || !em.includes('@')) continue;
+      if (paidCustomerEmails.has(em)) continue;
+      if (checkoutSentMap[o.id] || alreadyEmailedCustomerSet.has(em)) continue;
+      uniq.add(em);
+    }
+    return uniq.size;
+  })();
+
   return (
     <>
     {overlayJSX}
@@ -2357,6 +2431,13 @@ function AdminPortalContent() {
               </div>
             </div>
 
+            {/* 1-Click Unpaid Checkout Recovery Bar */}
+            <AdminCheckoutRecoveryBar
+              unpaidEligibleCount={unpaidEligibleCount}
+              onBulkSent={(newMap) => setCheckoutSentMap(newMap)}
+              showNotification={showNotification}
+            />
+
             {/* Orders Management Panel */}
             <div className="glass-card rounded-3xl border border-zinc-200 overflow-hidden">
               <div className="p-6 border-b border-zinc-200 flex items-center justify-between">
@@ -2568,10 +2649,47 @@ function AdminPortalContent() {
                               )}
                             </td>
                             <td className="p-4 text-center">
-                              <div className="flex items-center justify-center gap-2">
+                              <div className="flex flex-col items-center justify-center gap-1.5">
+                                {(() => {
+                                  const isUnpaid = order.payment_status !== 'paid' && order.payment_status !== 'completed';
+                                  const rowEmail = getOrderEmail(order).toLowerCase();
+                                  if (!isUnpaid || !rowEmail) return null;
+                                  if (paidCustomerEmails.has(rowEmail)) {
+                                    return (
+                                      <span className="text-[9px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded font-semibold">
+                                        ✓ Paid in other order
+                                      </span>
+                                    );
+                                  }
+                                  const sentInfo =
+                                    checkoutSentMap[order.id] ||
+                                    Object.values(checkoutSentMap).find((v) => v?.email?.toLowerCase() === rowEmail);
+                                  const isSendingThis = sendingRecoveryOrderId === order.id;
+
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSendCheckoutRecovery(order)}
+                                      disabled={isSendingThis}
+                                      className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+                                        sentInfo
+                                          ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                          : 'bg-[#191613] hover:bg-zinc-800 text-[#f3c88b] border border-amber-500/40 shadow-xs'
+                                      }`}
+                                      title={sentInfo ? `Sent ${new Date(sentInfo.sentAt).toLocaleString()} — click to send again` : 'Send 1-click personal studio note'}
+                                    >
+                                      {isSendingThis ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : (
+                                        <Send className="h-3 w-3" />
+                                      )}
+                                      {sentInfo ? '✓ Note Sent' : 'Send Studio Note'}
+                                    </button>
+                                  );
+                                })()}
                                 <button
                                   onClick={() => handleOpenOrderShipment(order)}
-                                  className="px-2.5 py-1.5 rounded-lg bg-[#FDFBF7] border border-zinc-200 hover:border-violet-500 text-zinc-700 hover:text-zinc-900 transition-colors text-[10px] font-semibold"
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#FDFBF7] border border-zinc-200 hover:border-violet-500 text-zinc-700 hover:text-zinc-900 transition-colors text-[10px] font-semibold cursor-pointer"
                                 >
                                   Edit Tracking
                                 </button>
@@ -4221,51 +4339,10 @@ function AdminPortalContent() {
 
         {/* TAB 9: NEWSLETTERS */}
         {activeTab === 'newsletters' && (
-          <div className="space-y-6">
-            <div className="glass-card p-6 rounded-3xl border border-zinc-200">
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="text-base font-bold flex items-center gap-2 text-zinc-900">
-                  <MessageCircleQuestion className="h-4 w-4 text-blue-600" /> Newsletter Subscribers
-                </h3>
-                <span className="text-[10px] bg-white text-zinc-600 border border-zinc-200 px-3 py-1 rounded-full font-mono">
-                  {newsletters.length} subscribers
-                </span>
-              </div>
-              
-              {newsletters.length === 0 ? (
-                <div className="text-center py-12 border border-zinc-200 border-dashed rounded-2xl bg-white/50">
-                  <p className="text-sm font-semibold text-zinc-600">No subscribers yet</p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-[#FDFBF7]/50 border-b border-zinc-200 text-zinc-600 font-medium">
-                        <th className="p-4">Email Address</th>
-                        <th className="p-4 text-right">Subscribed On</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-200">
-                      {newsletters.map((sub) => (
-                        <tr key={sub.id} className="hover:bg-white/50 transition-colors">
-                          <td className="p-4 font-medium text-zinc-900">{sub.email}</td>
-                          <td className="p-4 text-right text-zinc-500 font-mono">
-                            {new Date(sub.created_at).toLocaleDateString(undefined, {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit'
-                            })}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+          <AdminNewsletterStudio
+            newsletters={newsletters}
+            showNotification={showNotification}
+          />
         )}
         {/* TAB 10: REVIEWS */}
         {activeTab === 'reviews' && (
