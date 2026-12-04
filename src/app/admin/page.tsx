@@ -2434,7 +2434,6 @@ function AdminPortalContent() {
             {/* 1-Click Unpaid Checkout Recovery Bar */}
             <AdminCheckoutRecoveryBar
               unpaidEligibleCount={unpaidEligibleCount}
-              onBulkSent={(newMap) => setCheckoutSentMap(newMap)}
               showNotification={showNotification}
             />
 
@@ -2669,14 +2668,16 @@ function AdminPortalContent() {
                                   return (
                                     <button
                                       type="button"
-                                      onClick={() => handleSendCheckoutRecovery(order)}
-                                      disabled={isSendingThis}
-                                      className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+                                      onClick={() => {
+                                        if (!sentInfo && !isSendingThis) handleSendCheckoutRecovery(order);
+                                      }}
+                                      disabled={isSendingThis || Boolean(sentInfo)}
+                                      className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition-all ${
                                         sentInfo
-                                          ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                          : 'bg-[#191613] hover:bg-zinc-800 text-[#f3c88b] border border-amber-500/40 shadow-xs'
+                                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-default'
+                                          : 'bg-[#191613] hover:bg-zinc-800 text-[#f3c88b] border border-amber-500/40 shadow-xs cursor-pointer disabled:opacity-50'
                                       }`}
-                                      title={sentInfo ? `Sent ${new Date(sentInfo.sentAt).toLocaleString()} — click to send again` : 'Send 1-click personal studio note'}
+                                      title={sentInfo ? `Already sent on ${new Date(sentInfo.sentAt).toLocaleString()} (locked to prevent duplicate emails)` : 'Send 1-click personal studio note'}
                                     >
                                       {isSendingThis ? (
                                         <Loader2 className="h-3 w-3 animate-spin" />

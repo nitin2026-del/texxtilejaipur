@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   Mail,
-  Send,
   Eye,
   Loader2,
   X,
@@ -12,16 +11,13 @@ import {
 
 interface AdminCheckoutRecoveryBarProps {
   unpaidEligibleCount: number;
-  onBulkSent: (newCheckoutSentMap: Record<string, any>) => void;
   showNotification: (msg: string, isError?: boolean) => void;
 }
 
 export const AdminCheckoutRecoveryBar: React.FC<AdminCheckoutRecoveryBarProps> = ({
   unpaidEligibleCount,
-  onBulkSent,
   showNotification,
 }) => {
-  const [bulkSending, setBulkSending] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewSubject, setPreviewSubject] = useState('');
@@ -66,39 +62,6 @@ export const AdminCheckoutRecoveryBar: React.FC<AdminCheckoutRecoveryBarProps> =
       showNotification('Could not load email preview', true);
     } finally {
       setPreviewLoading(false);
-    }
-  };
-
-  const handleSendBulkUnpaid = async () => {
-    setBulkSending(true);
-    try {
-      const headers = await getHeaders();
-      const res = await fetch('/api/admin/email-campaigns', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          action: 'send_checkout_bulk',
-          resendAlreadySent: false,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Bulk email send failed');
-      if (data.history?.checkoutSent) {
-        onBulkSent(data.history.checkoutSent);
-      }
-      if (data.sentCount === 0) {
-        showNotification('All eligible unpaid customers have already received a studio note!');
-      } else {
-        showNotification(
-          `Sent personal Jaipur studio note to ${data.sentCount} unpaid customer${
-            data.sentCount === 1 ? '' : 's'
-          }!`
-        );
-      }
-    } catch (err: any) {
-      showNotification(err.message || 'Failed to send unpaid checkout emails', true);
-    } finally {
-      setBulkSending(false);
     }
   };
 
@@ -159,19 +122,9 @@ export const AdminCheckoutRecoveryBar: React.FC<AdminCheckoutRecoveryBarProps> =
               <Eye className="h-3.5 w-3.5" /> Preview Note
             </button>
 
-            <button
-              type="button"
-              onClick={handleSendBulkUnpaid}
-              disabled={bulkSending || unpaidEligibleCount === 0}
-              className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50"
-            >
-              {bulkSending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Send className="h-3.5 w-3.5" />
-              )}
-              Send 1-Click to All Unsent Unpaid ({unpaidEligibleCount})
-            </button>
+            <span className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-[11px] text-stone-600 font-semibold">
+              {unpaidEligibleCount} unpaid customers not yet contacted · send one by one from each row below
+            </span>
           </div>
         </div>
       </div>

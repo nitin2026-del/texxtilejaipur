@@ -1,6 +1,5 @@
-import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseServiceClient, hmacSign } from '@/lib/adminSecurity';
+import { getSupabaseServiceClient, verifyRecoveryToken } from '@/lib/adminSecurity';
 import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
@@ -16,21 +15,6 @@ const FX_RATES: Record<string, number> = {
   CAD: 0.0165,
   MXN: 0.193648,
 };
-
-export function createRecoveryToken(orderId: string): string {
-  return hmacSign(`saved-selection:${orderId}`).slice(0, 32);
-}
-
-export function verifyRecoveryToken(orderId: string, token: string): boolean {
-  const clean = String(token || '').trim();
-  if (clean.length !== 32) return false;
-  const expected = createRecoveryToken(orderId);
-  try {
-    return crypto.timingSafeEqual(Buffer.from(clean, 'utf8'), Buffer.from(expected, 'utf8'));
-  } catch {
-    return false;
-  }
-}
 
 export async function GET(req: NextRequest) {
   const rl = enforceBotAndRateLimit(req, 'public_order_resume', 25, 300_000);

@@ -85,6 +85,21 @@ export function hmacSign(payload: string): string {
   return crypto.createHmac('sha256', getSecretKeyBuffer()).update(payload).digest('hex');
 }
 
+export function createRecoveryToken(orderId: string): string {
+  return hmacSign(`saved-selection:${orderId}`).slice(0, 32);
+}
+
+export function verifyRecoveryToken(orderId: string, token: string): boolean {
+  const clean = String(token || '').trim();
+  if (clean.length !== 32) return false;
+  const expected = createRecoveryToken(orderId);
+  try {
+    return crypto.timingSafeEqual(Buffer.from(clean, 'utf8'), Buffer.from(expected, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
 function encryptVault(vault: SecurityVault): string {
   const key = getSecretKeyBuffer();
   const iv = crypto.randomBytes(12);

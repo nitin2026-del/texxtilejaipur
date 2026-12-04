@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
-import { verifyAdminRequest } from '@/lib/adminSecurity';
+import { verifyAdminRequest, createRecoveryToken } from '@/lib/adminSecurity';
 import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 import {
   buildCheckoutRecoveryEmail,
   buildNewsletterCollectorEmail,
   NewsletterProductCard,
 } from '@/lib/marketingEmails';
-import { createRecoveryToken } from '@/app/api/orders/resume/route';
 
 export const dynamic = 'force-dynamic';
 
@@ -319,6 +318,21 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const history = await loadHistory(sb);
+      if (!testEmail) {
+        const alreadySentToPerson =
+          Boolean(history.checkoutSent[orderId]) ||
+          Object.values(history.checkoutSent).some(
+            (entry) => entry?.email?.toLowerCase() === toEmail
+          );
+        if (alreadySentToPerson) {
+          return NextResponse.json(
+            { error: `Already sent a personal studio note to ${toEmail}.` },
+            { status: 409 }
+          );
+        }
+      }
+
       const { user: smtpUser, transporter } = createMailer();
       await transporter.sendMail({
         from: `"Textile Jaipur Team" <${smtpUser}>`,
@@ -328,7 +342,6 @@ export async function POST(req: NextRequest) {
       });
 
       if (!testEmail) {
-        const history = await loadHistory(sb);
         history.checkoutSent[orderId] = {
           email: toEmail,
           sentAt: new Date().toISOString(),
@@ -345,97 +358,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'send_checkout_bulk') {
-      const resendAlreadySent = Boolean(body?.resendAlreadySent);
-
-      const auth = await verifyAdminRequest(req, {
-        actionLabel: 'Sent 1-click personal studio notes to unpaid checkouts',
-      });
-      if (!auth.ok) return auth.response;
-
-      const sb = auth.supabaseAdmin;
-      const history = await loadHistory(sb);
-
-      const { data: allOrders, error } = await sb
-        .from('orders')
-        .select('id, order_number, guest_email, user_id, payment_status, created_at')
-        .order('created_at', { ascending: false })
-        .limit(200);
-
-      if (error) throw error;
-
-      const paidEmails = new Set<string>();
-      for (const o of allOrders || []) {
-        if (o.payment_status === 'paid' || o.payment_status === 'completed') {
-          const em = String(o.guest_email || '').trim().toLowerCase();
-          if (em) paidEmails.add(em);
-        }
-      }
-
-      const seenUnpaidEmails = new Set<string>();
-      const candidateOrderIds: string[] = [];
-      let skippedAlreadyPaid = 0;
-      let skippedAlreadySent = 0;
-
-      for (const o of allOrders || []) {
-        if (o.payment_status === 'paid' || o.payment_status === 'completed') continue;
-        const em = String(o.guest_email || '').trim().toLowerCase();
-        if (!em || isPlaceholderEmail(em)) continue;
-
-        if (paidEmails.has(em)) {
-          skippedAlreadyPaid++;
-          continue;
-        }
-        if (seenUnpaidEmails.has(em)) continue;
-        seenUnpaidEmails.add(em);
-
-        const alreadyEmailedThisPerson =
-          Boolean(history.checkoutSent[o.id]) ||
-          Object.values(history.checkoutSent).some((entry) => entry.email?.toLowerCase() === em);
-
-        if (!resendAlreadySent && alreadyEmailedThisPerson) {
-          skippedAlreadySent++;
-          continue;
-        }
-
-        candidateOrderIds.push(o.id);
-      }
-
-      const { user: smtpUser, transporter } = createMailer();
-      let sentCount = 0;
-      let failedCount = 0;
-
-      for (const oid of candidateOrderIds.slice(0, 40)) {
-        try {
-          const built = await buildOrderEmailData(sb, oid, body?.customNote);
-          if (!built.recipientEmail || isPlaceholderEmail(built.recipientEmail)) continue;
-
-          await transporter.sendMail({
-            from: `"Textile Jaipur Team" <${smtpUser}>`,
-            to: built.recipientEmail,
-            subject: built.subject,
-            html: built.html,
-          });
-
-          history.checkoutSent[oid] = {
-            email: built.recipientEmail,
-            sentAt: new Date().toISOString(),
-          };
-          sentCount++;
-        } catch (e) {
-          console.error('[BulkCheckoutRecovery] Failed for order', oid, e);
-          failedCount++;
-        }
-      }
-
-      await saveHistory(sb, history);
-      return NextResponse.json({
-        success: true,
-        sentCount,
-        failedCount,
-        skippedAlreadyPaid,
-        skippedAlreadySent,
-        history,
-      });
+      return NextResponse.json(
+        { error: 'Bulk sending is disabled. Please send studio notes one customer at a time.' },
+        { status: 403 }
+      );
     }
 
     if (action === 'send_newsletter_single' || action === 'send_newsletter_bulk') {
