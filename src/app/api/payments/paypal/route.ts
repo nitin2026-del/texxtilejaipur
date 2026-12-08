@@ -3,6 +3,7 @@ import paypal from '@paypal/checkout-server-sdk';
 import { createClient } from '@supabase/supabase-js';
 import { handlePaymentSuccess } from '@/lib/paymentSuccessHandler';
 import { getCookieFromHeader } from '@/lib/metaVault';
+import { toIsoCountryCode } from '@/utils/countryCodes';
 
 // Initialize PayPal — switches between Sandbox and Live via env variable
 const clientId = process.env.PAYPAL_CLIENT_ID || '';
@@ -150,8 +151,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
       }
 
-      // Secure amount validation
-      const { data: order } = await supabaseAdmin.from('orders').select('user_id, total, display_currency, total_display_currency').eq('id', orderId).single();
+      // Secure amount validation + fetch saved buyer email & shipping address for PayPal pre-fill
+      const { data: order } = await supabaseAdmin
+        .from('orders')
+        .select(
+          `user_id, total, display_currency, total_display_currency, guest_email,
+           shipping_addresses (full_name, address_line1, address_line2, city, state, postal_code, country)`
+        )
+        .eq('id', orderId)
+        .single();
       if (!order) {
         return NextResponse.json({ error: 'Order not found' }, { status: 404 });
       }
@@ -182,29 +190,127 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Invalid order amount for PayPal' }, { status: 400 });
       }
 
+      const cleanStr = (val: unknown, maxLen: number): string =>
+        String(val || '')
+          .replace(/[\r\n\t]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, maxLen);
+
+      let buyerEmail = cleanStr(order.guest_email, 254).toLowerCase();
+      if (!buyerEmail && order.user_id) {
+        try {
+          const { data: userData } = await supabaseAdmin.auth.admin.getUserById(order.user_id);
+          buyerEmail = cleanStr(userData?.user?.email, 254).toLowerCase();
+        } catch {
+          // non-blocking
+        }
+      }
+      const hasValidEmail =
+        buyerEmail.length >= 5 &&
+        buyerEmail.length <= 254 &&
+        /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(buyerEmail);
+
+      const rawShip = Array.isArray((order as any).shipping_addresses)
+        ? (order as any).shipping_addresses[0]
+        : (order as any).shipping_addresses;
+
+      const fullName = cleanStr(rawShip?.full_name, 140);
+      const nameParts = fullName ? fullName.split(/\s+/).filter(Boolean) : [];
+      const givenName = (nameParts[0] || '').slice(0, 140);
+      const surname = nameParts.length > 1 ? nameParts.slice(1).join(' ').slice(0, 140) : '';
+
+      const addrLine1 = cleanStr(rawShip?.address_line1, 250);
+      const addrLine2 = cleanStr(rawShip?.address_line2, 250);
+      const city = cleanStr(rawShip?.city, 100);
+      const state = cleanStr(rawShip?.state, 100);
+      const postalCode = cleanStr(rawShip?.postal_code, 40);
+      const countryCode = toIsoCountryCode(rawShip?.country);
+
+      const hasValidAddress = Boolean(countryCode && addrLine1 && city);
+
+      const paypalAddress = hasValidAddress
+        ? {
+            address_line_1: addrLine1,
+            ...(addrLine2 ? { address_line_2: addrLine2 } : {}),
+            admin_area_2: city,
+            ...(state ? { admin_area_1: state } : {}),
+            ...(postalCode ? { postal_code: postalCode } : {}),
+            country_code: countryCode as string,
+          }
+        : null;
+
+      const payerPayload: Record<string, any> = {};
+      if (hasValidEmail) {
+        payerPayload.email_address = buyerEmail;
+      }
+      if (givenName) {
+        payerPayload.name = surname
+          ? { given_name: givenName, surname }
+          : { given_name: givenName };
+      }
+      if (paypalAddress) {
+        payerPayload.address = paypalAddress;
+      }
+
       const siteUrl = 'https://www.textilejaipur.com';
-      const request = new paypal.orders.OrdersCreateRequest();
-      request.prefer("return=representation");
-      request.requestBody({
-        intent: 'CAPTURE',
-        purchase_units: [{
+      const buildOrderPayload = (usePrefill: boolean) => {
+        const purchaseUnit: Record<string, any> = {
           reference_id: orderId,
           amount: {
             currency_code: targetCurrency,
             value: secureAmountInTargetCurrency.toString(),
-          }
-        }],
-        application_context: {
-          return_url: `${siteUrl}/payment/success?order_id=${orderId}`,
-          cancel_url: `${siteUrl}/?payment=cancelled`,
-          brand_name: 'Textile Jaipur',
-          shipping_preference: 'NO_SHIPPING',
-          user_action: 'PAY_NOW',
-          landing_page: landingPage === 'LOGIN' ? 'LOGIN' : 'BILLING'
-        }
-      });
+          },
+        };
 
-      const response = await client.execute(request);
+        if (usePrefill && paypalAddress) {
+          purchaseUnit.shipping = {
+            type: 'SHIPPING',
+            ...(fullName ? { name: { full_name: fullName } } : {}),
+            address: paypalAddress,
+          };
+        }
+
+        const bodyPayload: Record<string, any> = {
+          intent: 'CAPTURE',
+          purchase_units: [purchaseUnit],
+          application_context: {
+            return_url: `${siteUrl}/payment/success?order_id=${orderId}`,
+            cancel_url: `${siteUrl}/?payment=cancelled`,
+            brand_name: 'Textile Jaipur',
+            shipping_preference:
+              usePrefill && paypalAddress ? 'SET_PROVIDED_ADDRESS' : 'NO_SHIPPING',
+            user_action: 'PAY_NOW',
+            landing_page: landingPage === 'LOGIN' ? 'LOGIN' : 'BILLING',
+          },
+        };
+
+        if (usePrefill && Object.keys(payerPayload).length > 0) {
+          bodyPayload.payer = payerPayload;
+        }
+        return bodyPayload;
+      };
+
+      const shouldTryPrefill = Boolean(paypalAddress || Object.keys(payerPayload).length > 0);
+      let response: any;
+
+      try {
+        const request = new paypal.orders.OrdersCreateRequest();
+        request.prefer('return=representation');
+        request.requestBody(buildOrderPayload(shouldTryPrefill));
+        response = await client.execute(request);
+      } catch (prefillErr: any) {
+        if (!shouldTryPrefill) throw prefillErr;
+        console.warn(
+          '[PayPal CreateOrder] Pre-filled payload rejected, retrying cleanly with NO_SHIPPING fallback:',
+          prefillErr?.message || prefillErr
+        );
+        const fallbackRequest = new paypal.orders.OrdersCreateRequest();
+        fallbackRequest.prefer('return=representation');
+        fallbackRequest.requestBody(buildOrderPayload(false));
+        response = await client.execute(fallbackRequest);
+      }
+
       const createdPaypalOrderId = response.result.id;
 
       // Get the approval URL so the frontend can redirect the user
