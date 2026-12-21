@@ -32,9 +32,22 @@ export function ReviewsClient({ reviews, averageRating }: { reviews: any[], aver
             <p className="text-zinc-600 font-medium">
               <span className="font-bold text-zinc-900">{averageRating}/5</span> based on {reviews.length}+ reviews
             </p>
-            <div className="mt-4 flex items-center gap-2 bg-green-50 text-green-700 px-4 py-2 rounded-xl text-sm font-medium border border-green-200">
-              <ShieldCheck className="h-4 w-4" />
-              100% Authentic Customer Photos (No AI Generated Content)
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+              <div className="flex items-center gap-2 bg-green-50 text-green-700 px-4 py-2 rounded-xl text-sm font-medium border border-green-200">
+                <ShieldCheck className="h-4 w-4" />
+                100% Authentic Customer Photos (No AI Generated Content)
+              </div>
+              <a
+                href="https://www.trustpilot.com/review/textilejaipur.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 text-white px-4 py-2 rounded-xl text-sm font-semibold border border-zinc-800 transition-colors shadow-sm"
+              >
+                <span className="inline-flex items-center justify-center w-4 h-4 rounded-sm bg-[#00B67A] text-white text-[11px] leading-none font-bold">
+                  ★
+                </span>
+                Read &amp; Leave Verified Reviews on Trustpilot
+              </a>
             </div>
           </div>
         </div>

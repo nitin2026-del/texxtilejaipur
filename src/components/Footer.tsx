@@ -251,6 +251,25 @@ export const Footer: React.FC = () => {
                 <img src="/mastercard.svg" alt="Mastercard" className="h-6 opacity-40 hover:opacity-70 transition-opacity" />
                 <img src="/amex.svg" alt="Amex" className="h-6 opacity-40 hover:opacity-70 transition-opacity" />
               </div>
+
+              {/* Trustpilot Profile Link (Crawlable Google Brand Entity Link) */}
+              <div className="pt-1">
+                <a
+                  href="https://www.trustpilot.com/review/textilejaipur.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] hover:border-[#00B67A]/50 hover:bg-[#00B67A]/10 transition-all group"
+                  title="Verified Textile Jaipur reviews on Trustpilot"
+                >
+                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-sm bg-[#00B67A] text-white text-[11px] leading-none font-bold">
+                    ★
+                  </span>
+                  <span className="text-[12px] font-semibold text-zinc-300 group-hover:text-white transition-colors">
+                    Reviews on Trustpilot
+                  </span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-zinc-500 group-hover:text-[#00B67A] transition-colors" />
+                </a>
+              </div>
             </div>
 
             {/* Quick Links */}
