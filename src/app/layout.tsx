@@ -124,8 +124,7 @@ const organizationSchema = {
   sameAs: [
     'https://instagram.com/textileofjaipur',
     'https://www.facebook.com/textileofjaipur',
-    'https://www.youtube.com/@TextileJaipur',
-    'https://www.trustpilot.com/review/textilejaipur.com'
+    'https://www.youtube.com/@TextileJaipur'
   ],
   hasMerchantReturnPolicy: {
     '@type': 'MerchantReturnPolicy',
@@ -174,13 +173,7 @@ const storeSchema = {
     addressLocality: 'Jaipur',
     addressRegion: 'Rajasthan',
     addressCountry: 'IN'
-  },
-  sameAs: [
-    'https://instagram.com/textileofjaipur',
-    'https://www.facebook.com/textileofjaipur',
-    'https://www.youtube.com/@TextileJaipur',
-    'https://www.trustpilot.com/review/textilejaipur.com'
-  ]
+  }
 };
 
 export default function RootLayout({
