@@ -546,3 +546,140 @@ export function getRecommendedSendTime(
     sortKeyIstMinutes: slotIst.hour * 60 + slotIst.minute,
   };
 }
+
+const EMAIL_TLD_COUNTRY: Record<string, string> = {
+  uk: 'United Kingdom',
+  mx: 'Mexico',
+  de: 'Germany',
+  fr: 'France',
+  it: 'Italy',
+  es: 'Spain',
+  nl: 'Netherlands',
+  pl: 'Poland',
+  au: 'Australia',
+  ca: 'Canada',
+  in: 'India',
+  nz: 'New Zealand',
+  br: 'Brazil',
+  ae: 'United Arab Emirates',
+  se: 'Sweden',
+  no: 'Norway',
+  dk: 'Denmark',
+  ch: 'Switzerland',
+  at: 'Austria',
+  be: 'Belgium',
+  pt: 'Portugal',
+  ie: 'Ireland',
+  jp: 'Japan',
+  sg: 'Singapore',
+};
+
+export interface NewsletterSendTimeRecommendation extends SendTimeRecommendation {
+  sourceBadge: 'Matched Order' | 'Paid Buyer' | 'TLD + Signup' | 'Signup Time';
+}
+
+export function getNewsletterRecommendedSendTime(
+  subscriber: { email: string; created_at: string },
+  matchedOrders: Array<OrderForSendTime & { payment_status?: string | null }>,
+  opts?: { now?: Date }
+): NewsletterSendTimeRecommendation {
+  const now = opts?.now || new Date();
+
+  if (matchedOrders && matchedOrders.length > 0) {
+    const sorted = [...matchedOrders].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    const hasPaid = sorted.some(
+      (o) => o.payment_status === 'paid' || o.payment_status === 'completed'
+    );
+    const base = getRecommendedSendTime(sorted[0], {
+      repeatOrderCount: sorted.length,
+      now,
+    });
+    return {
+      ...base,
+      sourceBadge: hasPaid ? 'Paid Buyer' : 'Matched Order',
+    };
+  }
+
+  // No order match — infer country from email TLD if available, and mirror signup time safely in IST
+  const cleanEmail = String(subscriber.email || '').trim().toLowerCase();
+  const tldMatch = cleanEmail.match(/\.([a-z]{2})$/);
+  const inferredCountry = tldMatch ? EMAIL_TLD_COUNTRY[tldMatch[1]] : undefined;
+  const signupDate = new Date(subscriber.created_at);
+
+  if (inferredCountry) {
+    const synthetic = getRecommendedSendTime(
+      {
+        id: `sub_${cleanEmail}`,
+        created_at: subscriber.created_at,
+        shipping_addresses: { country: inferredCountry },
+        order_items: [],
+        payments: [],
+      },
+      { repeatOrderCount: 1, now }
+    );
+    return {
+      ...synthetic,
+      locationLabel: inferredCountry,
+      timeSpentLabel: 'Newsletter signup',
+      deviceLabel: `${inferredCountry} estimate`,
+      sourceBadge: 'TLD + Signup',
+      reason: `Inferred ${inferredCountry} from email domain • mirrored signup hour (${synthetic.checkoutLocalTime})`,
+    };
+  }
+
+  // Global fallback: mirror the exact IST time-of-day they signed up (clamped to readable daytime/evening window 9:30 AM – 9:30 PM IST)
+  const signupIst = getTimePartsInZone(signupDate, 'Asia/Kolkata');
+  const nowIst = getTimePartsInZone(now, 'Asia/Kolkata');
+  const tomorrowProbe = new Date(Date.UTC(nowIst.year, nowIst.month - 1, nowIst.day + 1, 12, 0, 0));
+  const tomorrowIst = getTimePartsInZone(tomorrowProbe, 'Asia/Kolkata');
+
+  let targetStartHour = signupIst.hour;
+  let targetStartMin = 0;
+  let moodLabel = 'Active Signup Hour';
+  let moodDetail = 'Mirrors the exact hour she joined your newsletter';
+
+  if (signupIst.hour >= 22 || signupIst.hour < 8) {
+    // Late night / early morning IST signup typically means US / UK / Mexico shopper browsing in their daytime/evening!
+    targetStartHour = signupIst.hour >= 22 ? 20 : 9;
+    targetStartMin = 30;
+    moodLabel = 'Global Reader Window';
+    moodDetail = 'Likely US/EU/MX shopper based on IST signup hour';
+  } else if (signupIst.hour >= 17 && signupIst.hour < 22) {
+    targetStartHour = Math.min(20, signupIst.hour);
+    targetStartMin = 30;
+    moodLabel = 'Evening Browse Mood';
+    moodDetail = 'Joined during prime evening scroll — mirror tomorrow';
+  }
+
+  const durationMins = 90;
+  const todayStartUtc = zonedLocalToUtcDate(nowIst.year, nowIst.month, nowIst.day, targetStartHour, targetStartMin, 'Asia/Kolkata');
+  const todayEndUtc = new Date(todayStartUtc.getTime() + durationMins * 60 * 1000);
+  const isWithinWindowNow = now >= todayStartUtc && now <= todayEndUtc;
+
+  const slotStartUtc = isWithinWindowNow
+    ? todayStartUtc
+    : zonedLocalToUtcDate(tomorrowIst.year, tomorrowIst.month, tomorrowIst.day, targetStartHour, targetStartMin, 'Asia/Kolkata');
+  const slotEndUtc = new Date(slotStartUtc.getTime() + durationMins * 60 * 1000);
+
+  const recommendedIstRange = `${formatClock(slotStartUtc, 'Asia/Kolkata')} – ${formatClock(slotEndUtc, 'Asia/Kolkata')} IST`;
+  const signupIstClock = `${formatClock(signupDate, 'Asia/Kolkata')} IST`;
+
+  return {
+    timeZone: 'Asia/Kolkata',
+    locationLabel: 'Unknown country',
+    recommendedDateLabel: isWithinWindowNow ? 'Live Now' : 'Tomorrow',
+    recommendedIstRange,
+    recommendedLocalRange: 'Global (signup-matched)',
+    checkoutLocalTime: signupIstClock,
+    timeSpentLabel: 'Newsletter signup',
+    deviceLabel: 'Signup Form',
+    intentLevel: 'Warm',
+    moodLabel,
+    reason: `${moodDetail} • Signed up at ${signupIstClock}`,
+    isWithinWindowNow,
+    sortKeyIstMinutes: targetStartHour * 60 + targetStartMin,
+    sourceBadge: 'Signup Time',
+  };
+}

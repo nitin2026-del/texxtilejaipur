@@ -4395,6 +4395,7 @@ function AdminPortalContent() {
         {activeTab === 'newsletters' && (
           <AdminNewsletterStudio
             newsletters={newsletters}
+            orders={orders as any}
             showNotification={showNotification}
           />
         )}

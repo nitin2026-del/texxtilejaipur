@@ -1,7 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
+import {
+  getNewsletterRecommendedSendTime,
+  OrderForSendTime,
+} from '@/utils/emailSendTime';
 import {
   Mail,
   Send,
@@ -9,6 +13,7 @@ import {
   CheckCircle2,
   Loader2,
   RefreshCw,
+  Clock,
 } from 'lucide-react';
 
 interface SubscriberItem {
@@ -19,11 +24,13 @@ interface SubscriberItem {
 
 interface AdminNewsletterStudioProps {
   newsletters: SubscriberItem[];
+  orders?: Array<OrderForSendTime & { payment_status?: string | null; profiles?: { email?: string | null } | null }>;
   showNotification: (msg: string, isError?: boolean) => void;
 }
 
 export const AdminNewsletterStudio: React.FC<AdminNewsletterStudioProps> = ({
   newsletters,
+  orders = [],
   showNotification,
 }) => {
   const [sentMap, setSentMap] = useState<Record<string, { sentAt: string }>>({});
@@ -189,6 +196,18 @@ export const AdminNewsletterStudio: React.FC<AdminNewsletterStudioProps> = ({
     }
   };
 
+  const ordersByEmail = useMemo(() => {
+    const map = new Map<string, Array<OrderForSendTime & { payment_status?: string | null }>>();
+    for (const o of orders) {
+      const em = String(o.guest_email || o.profiles?.email || '').trim().toLowerCase();
+      if (!em || !em.includes('@')) continue;
+      const list = map.get(em) || [];
+      list.push(o);
+      map.set(em, list);
+    }
+    return map;
+  }, [orders]);
+
   const unsentCount = newsletters.filter(
     (n) => !sentMap[String(n.email || '').trim().toLowerCase()]
   ).length;
@@ -334,6 +353,7 @@ export const AdminNewsletterStudio: React.FC<AdminNewsletterStudioProps> = ({
                 <tr className="bg-[#FDFBF7]/50 border-b border-zinc-200 text-zinc-600 font-medium">
                   <th className="p-4">Email Address</th>
                   <th className="p-4">Subscribed On</th>
+                  <th className="p-4">Recommended IST Time</th>
                   <th className="p-4">Status</th>
                   <th className="p-4 text-right">1-Click Send</th>
                 </tr>
@@ -343,6 +363,14 @@ export const AdminNewsletterStudio: React.FC<AdminNewsletterStudioProps> = ({
                   const key = String(sub.email || '').trim().toLowerCase();
                   const sentInfo = sentMap[key];
                   const isSendingThis = sendingEmailKey === key;
+                  const matched = ordersByEmail.get(key) || [];
+                  const rec = getNewsletterRecommendedSendTime(sub, matched);
+                  const intentStyles =
+                    rec.intentLevel === 'High'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : rec.intentLevel === 'Warm'
+                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                      : 'bg-zinc-100 text-zinc-600 border-zinc-200';
 
                   return (
                     <tr key={sub.id} className="hover:bg-white/50 transition-colors">
@@ -353,6 +381,42 @@ export const AdminNewsletterStudio: React.FC<AdminNewsletterStudioProps> = ({
                           month: 'short',
                           day: 'numeric',
                         })}
+                      </td>
+                      <td className="p-4">
+                        <div
+                          className={`max-w-[230px] rounded-lg border px-2.5 py-1.5 text-left leading-snug ${
+                            rec.isWithinWindowNow
+                              ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900'
+                              : 'bg-amber-50/60 border-amber-200/80 text-zinc-800'
+                          }`}
+                          title={`${rec.moodLabel}: ${rec.reason}`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-zinc-700">
+                              <Clock className="h-2.5 w-2.5 shrink-0 text-amber-600" />
+                              {rec.isWithinWindowNow ? 'Best Now (IST)' : `${rec.recommendedDateLabel} IST`}
+                            </span>
+                            <span className={`text-[8px] font-bold px-1 py-0.5 rounded border uppercase ${intentStyles}`}>
+                              {rec.intentLevel}
+                            </span>
+                          </div>
+                          <div className="text-[10.5px] font-extrabold text-zinc-900 mt-0.5">
+                            {rec.recommendedIstRange}
+                          </div>
+                          <div className="text-[9px] text-zinc-600 mt-0.5">
+                            {rec.sourceBadge === 'Matched Order' || rec.sourceBadge === 'Paid Buyer'
+                              ? `Local: ${rec.recommendedLocalRange} • ${rec.locationLabel}`
+                              : rec.sourceBadge === 'TLD + Signup'
+                              ? `Local: ${rec.recommendedLocalRange} (${rec.locationLabel})`
+                              : `Signed up: ${rec.checkoutLocalTime}`}
+                          </div>
+                          <div className="text-[8.5px] font-semibold text-amber-800/90 mt-0.5">
+                            {rec.moodLabel} · {rec.sourceBadge}
+                            {rec.timeSpentLabel && rec.sourceBadge !== 'Signup Time' && rec.sourceBadge !== 'TLD + Signup'
+                              ? ` (${rec.timeSpentLabel})`
+                              : ''}
+                          </div>
+                        </div>
                       </td>
                       <td className="p-4">
                         {sentInfo ? (
