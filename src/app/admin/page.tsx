@@ -18,11 +18,12 @@ import { AdminSecurityCenter } from '@/components/AdminSecurityCenter';
 import { AdminPromotionsConfig } from '@/components/AdminPromotionsConfig';
 import { AdminCheckoutRecoveryBar } from '@/components/AdminCheckoutRecoveryBar';
 import { AdminNewsletterStudio } from '@/components/AdminNewsletterStudio';
+import { getRecommendedSendTime } from '@/utils/emailSendTime';
 import { 
   ShieldCheck, AlertCircle, ShoppingBag, 
   Trash2, Edit, Plus, LayoutDashboard, Database, 
   ArrowLeft, Loader2, DollarSign, Package, Truck, 
-  CheckCircle, Save, Tag, BookOpen, ChevronUp, ChevronDown, UploadCloud, X, GripVertical, ChevronLeft, ChevronRight, Star, MessageCircleQuestion, ArrowUp, ArrowDown, ArrowRight, Search, Video, RefreshCcw, Flame, Image as ImageIcon, Sparkles, Gift, Mail, Send
+  CheckCircle, Save, Tag, BookOpen, ChevronUp, ChevronDown, UploadCloud, X, GripVertical, ChevronLeft, ChevronRight, Star, MessageCircleQuestion, ArrowUp, ArrowDown, ArrowRight, Search, Video, RefreshCcw, Flame, Image as ImageIcon, Sparkles, Gift, Mail, Send, Clock
 } from 'lucide-react';
 
 interface Product {
@@ -2129,6 +2130,16 @@ function AdminPortalContent() {
     Object.values(checkoutSentMap).map((v) => String(v?.email || '').toLowerCase()).filter(Boolean)
   );
 
+  const emailAttemptCountMap = (() => {
+    const counts = new Map<string, number>();
+    for (const o of orders) {
+      const em = getOrderEmail(o).toLowerCase();
+      if (!em || !em.includes('@')) continue;
+      counts.set(em, (counts.get(em) || 0) + 1);
+    }
+    return counts;
+  })();
+
   const unpaidEligibleCount = (() => {
     const uniq = new Set<string>();
     for (const o of orders) {
@@ -2664,28 +2675,70 @@ function AdminPortalContent() {
                                     checkoutSentMap[order.id] ||
                                     Object.values(checkoutSentMap).find((v) => v?.email?.toLowerCase() === rowEmail);
                                   const isSendingThis = sendingRecoveryOrderId === order.id;
+                                  const rec = getRecommendedSendTime(order as any, {
+                                    repeatOrderCount: emailAttemptCountMap.get(rowEmail) || 1,
+                                  });
+                                  const intentStyles =
+                                    rec.intentLevel === 'High'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : rec.intentLevel === 'Warm'
+                                      ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                      : 'bg-zinc-100 text-zinc-600 border-zinc-200';
 
                                   return (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        if (!sentInfo && !isSendingThis) handleSendCheckoutRecovery(order);
-                                      }}
-                                      disabled={isSendingThis || Boolean(sentInfo)}
-                                      className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition-all ${
-                                        sentInfo
-                                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-default'
-                                          : 'bg-[#191613] hover:bg-zinc-800 text-[#f3c88b] border border-amber-500/40 shadow-xs cursor-pointer disabled:opacity-50'
-                                      }`}
-                                      title={sentInfo ? `Already sent on ${new Date(sentInfo.sentAt).toLocaleString()} (locked to prevent duplicate emails)` : 'Send 1-click personal studio note'}
-                                    >
-                                      {isSendingThis ? (
-                                        <Loader2 className="h-3 w-3 animate-spin" />
-                                      ) : (
-                                        <Send className="h-3 w-3" />
-                                      )}
-                                      {sentInfo ? '✓ Note Sent' : 'Send Studio Note'}
-                                    </button>
+                                    <div className="flex flex-col items-center gap-1.5 w-full max-w-[195px]">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (!sentInfo && !isSendingThis) handleSendCheckoutRecovery(order);
+                                        }}
+                                        disabled={isSendingThis || Boolean(sentInfo)}
+                                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 transition-all ${
+                                          sentInfo
+                                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-default'
+                                            : 'bg-[#191613] hover:bg-zinc-800 text-[#f3c88b] border border-amber-500/40 shadow-xs cursor-pointer disabled:opacity-50'
+                                        }`}
+                                        title={sentInfo ? `Already sent on ${new Date(sentInfo.sentAt).toLocaleString()} (locked to prevent duplicate emails)` : 'Send 1-click personal studio note'}
+                                      >
+                                        {isSendingThis ? (
+                                          <Loader2 className="h-3 w-3 animate-spin" />
+                                        ) : (
+                                          <Send className="h-3 w-3" />
+                                        )}
+                                        {sentInfo ? '✓ Note Sent' : 'Send Studio Note'}
+                                      </button>
+
+                                      <div
+                                        className={`w-full rounded-lg border px-2 py-1.5 text-left leading-snug ${
+                                          rec.isWithinWindowNow
+                                            ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900'
+                                            : 'bg-amber-50/60 border-amber-200/80 text-zinc-800'
+                                        }`}
+                                        title={`${rec.moodLabel}: ${rec.reason}`}
+                                      >
+                                        <div className="flex items-center justify-between gap-1">
+                                          <span className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-zinc-700">
+                                            <Clock className="h-2.5 w-2.5 shrink-0 text-amber-600" />
+                                            {rec.isWithinWindowNow ? 'Best Now (IST)' : `${rec.recommendedDateLabel} IST`}
+                                          </span>
+                                          <span className={`text-[8px] font-bold px-1 py-0.5 rounded border uppercase ${intentStyles}`}>
+                                            {rec.intentLevel}
+                                          </span>
+                                        </div>
+                                        <div className="text-[10px] font-extrabold text-zinc-900 mt-0.5">
+                                          {rec.recommendedIstRange}
+                                        </div>
+                                        <div className="text-[9px] text-zinc-600 mt-0.5">
+                                          Local: <span className="font-semibold">{rec.recommendedLocalRange}</span>
+                                        </div>
+                                        <div className="text-[9px] text-zinc-500 mt-0.5">
+                                          Checkout: {rec.checkoutLocalTime} • {rec.timeSpentLabel}
+                                        </div>
+                                        <div className="text-[8.5px] font-semibold text-amber-800/90 mt-0.5">
+                                          {rec.moodLabel} ({rec.deviceLabel})
+                                        </div>
+                                      </div>
+                                    </div>
                                   );
                                 })()}
                                 <button
