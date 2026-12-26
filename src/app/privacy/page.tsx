@@ -58,7 +58,7 @@ export default function PrivacyPolicyPage() {
 
           <h2 className="text-2xl font-serif font-bold text-zinc-900 mt-8 mb-4">Contact Us</h2>
           <p>
-            If you have any questions about this Privacy Policy, please contact us at <strong>textileofrajasthan.info@gmail.com</strong>.
+            This website (Textile Jaipur) is operated by <strong>HIYA INTERNATIONAL</strong> (Proprietor: <strong>Priyanshu Gupta</strong>), Jaipur Export Zone, Jaipur, Rajasthan 302001, India. If you have any questions about this Privacy Policy, please contact us at <strong>priyanshug863@gmail.com</strong> or <strong>+91 63784 80787</strong> (customer support: <strong>textileofrajasthan.info@gmail.com</strong> / <strong>+91 87646 55537</strong>).
           </p>
         </div>
       </div>

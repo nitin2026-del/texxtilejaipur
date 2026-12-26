@@ -104,6 +104,11 @@ const organizationSchema = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
   name: 'Textile Jaipur',
+  legalName: 'HIYA INTERNATIONAL',
+  founder: {
+    '@type': 'Person',
+    name: 'Priyanshu Gupta'
+  },
   url: 'https://www.textilejaipur.com',
   logo: 'https://www.textilejaipur.com/about/img1.jpg',
   description: 'Premium handcrafted Indian ethnic wear — embroidered jackets, Boho dresses, block print textiles, suzani masterpieces — shipped worldwide from Jaipur, Rajasthan.',

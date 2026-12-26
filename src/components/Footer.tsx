@@ -311,11 +311,27 @@ export const Footer: React.FC = () => {
                   </a>
                 </li>
                 <li>
+                  <a href="tel:+916378480787" className="flex items-center gap-3 group">
+                    <div className="p-2 rounded-lg bg-white/[0.04] border border-white/[0.06] group-hover:border-brand-500/20 group-hover:bg-brand-500/10 transition-all shrink-0">
+                      <Phone className="h-4 w-4 text-brand-400" />
+                    </div>
+                    <span className="text-[13px] text-zinc-400 group-hover:text-zinc-300 font-medium transition-colors">+91 63784 80787</span>
+                  </a>
+                </li>
+                <li>
                   <a href="tel:+918764655537" className="flex items-center gap-3 group">
                     <div className="p-2 rounded-lg bg-white/[0.04] border border-white/[0.06] group-hover:border-brand-500/20 group-hover:bg-brand-500/10 transition-all shrink-0">
                       <Phone className="h-4 w-4 text-brand-400" />
                     </div>
                     <span className="text-[13px] text-zinc-400 group-hover:text-zinc-300 font-medium transition-colors">+91 87646 55537</span>
+                  </a>
+                </li>
+                <li>
+                  <a href="mailto:priyanshug863@gmail.com" className="flex items-center gap-3 group">
+                    <div className="p-2 rounded-lg bg-white/[0.04] border border-white/[0.06] group-hover:border-brand-500/20 group-hover:bg-brand-500/10 transition-all shrink-0">
+                      <Mail className="h-4 w-4 text-brand-400" />
+                    </div>
+                    <span className="text-[13px] text-zinc-400 group-hover:text-zinc-300 font-medium transition-colors break-all">priyanshug863@gmail.com</span>
                   </a>
                 </li>
                 <li>
@@ -391,7 +407,7 @@ export const Footer: React.FC = () => {
           <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
               <p className="text-xs text-zinc-500 font-medium">
-                © {new Date().getFullYear()} Textile Jaipur. All rights reserved.
+                © {new Date().getFullYear()} Textile Jaipur · Operated by <span className="text-zinc-300 font-semibold">HIYA INTERNATIONAL</span> (Proprietor: Priyanshu Gupta). All rights reserved.
               </p>
               <span className="hidden sm:inline text-zinc-700">·</span>
               <p className="text-xs text-zinc-600 flex items-center gap-1">

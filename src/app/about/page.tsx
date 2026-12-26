@@ -143,6 +143,38 @@ export default function AboutUsPage() {
         </div>
       </section>
 
+      {/* Business Information & Pricing Overview */}
+      <section className="py-16 px-6 bg-white border-t border-zinc-100">
+        <div className="max-w-4xl mx-auto space-y-8">
+          <div className="text-center">
+            <h2 className="text-3xl font-serif font-bold text-zinc-900">Business Details &amp; Product Pricing</h2>
+            <p className="text-zinc-600 text-sm mt-2">
+              Transparent pricing and registered business details for our customers and payment partners.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="rounded-2xl border border-zinc-200 bg-[#FDFBF7] p-6 space-y-2 text-sm text-zinc-700">
+              <h3 className="font-bold text-zinc-900 text-base mb-3">Registered Business Information</h3>
+              <p><strong>Brand Name:</strong> Textile Jaipur</p>
+              <p><strong>Legal Entity Name:</strong> HIYA INTERNATIONAL</p>
+              <p><strong>Proprietor:</strong> Priyanshu Gupta</p>
+              <p><strong>Email:</strong> <a href="mailto:priyanshug863@gmail.com" className="text-brand-700 underline">priyanshug863@gmail.com</a></p>
+              <p><strong>Phone:</strong> <a href="tel:+916378480787" className="text-brand-700 underline">+91 63784 80787</a></p>
+              <p><strong>Address:</strong> Jaipur Export Zone, Jaipur, Rajasthan 302001, India</p>
+            </div>
+            <div className="rounded-2xl border border-zinc-200 bg-[#FDFBF7] p-6 space-y-2 text-sm text-zinc-700">
+              <h3 className="font-bold text-zinc-900 text-base mb-3">Catalog Price Ranges (Free Shipping)</h3>
+              <p className="flex justify-between"><span>Cotton Tote Bags</span><span className="font-semibold">₹1,880 – ₹2,100 ($20 – $22)</span></p>
+              <p className="flex justify-between"><span>Velvet Vests &amp; Dresses</span><span className="font-semibold">₹5,200 – ₹5,999 ($54 – $62)</span></p>
+              <p className="flex justify-between"><span>Cotton &amp; TNT Suzani Jackets</span><span className="font-semibold">₹5,200 – ₹6,900 ($54 – $72)</span></p>
+              <p className="flex justify-between"><span>Corduroy &amp; Velvet Short Kimonos</span><span className="font-semibold">₹6,785 – ₹7,890 ($71 – $82)</span></p>
+              <p className="flex justify-between"><span>Velvet Suzani Jackets &amp; Long Kimonos</span><span className="font-semibold">₹5,200 – ₹8,596 ($54 – $89)</span></p>
+              <p className="flex justify-between"><span>Velvet Printed Fur Jackets</span><span className="font-semibold">₹10,500 – ₹15,699 ($109 – $163)</span></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* CTA */}
       <section className="py-20 px-6 bg-brand-50 border-t border-brand-100">
         <div className="max-w-3xl mx-auto text-center space-y-8">

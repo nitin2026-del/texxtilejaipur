@@ -75,6 +75,7 @@ export default function RefundPolicyPage() {
           </p>
 
           <p className="text-sm text-zinc-500 pt-4 border-t border-zinc-200">
+            Operated by <strong>HIYA INTERNATIONAL</strong> (Proprietor: <strong>Priyanshu Gupta</strong>) · <a href="mailto:priyanshug863@gmail.com" className="text-brand-700 font-semibold underline">priyanshug863@gmail.com</a> · <a href="tel:+916378480787" className="text-brand-700 font-semibold underline">+91 63784 80787</a>.<br />
             Looking for shipping timelines? Read our <Link href="/shipping" className="text-brand-700 font-semibold underline">Shipping &amp; Delivery Policy</Link>.
           </p>
         </div>

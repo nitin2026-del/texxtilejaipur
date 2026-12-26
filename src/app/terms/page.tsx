@@ -31,9 +31,9 @@ export default function TermsOfServicePage() {
         <div className="prose prose-zinc max-w-none text-zinc-700 space-y-6">
           <p>Last Updated: {new Date().toLocaleDateString()}</p>
           
-          <h2 className="text-2xl font-serif font-bold text-zinc-900 mt-8 mb-4">1. Acceptance of Terms</h2>
+          <h2 className="text-2xl font-serif font-bold text-zinc-900 mt-8 mb-4">1. Acceptance of Terms &amp; Legal Entity</h2>
           <p>
-            By accessing and using Textile Jaipur&apos;s website, you accept and agree to be bound by the terms and provision of this agreement.
+            By accessing and using Textile Jaipur&apos;s website (<strong>www.textilejaipur.com</strong>), you accept and agree to be bound by the terms and provisions of this agreement. This website is owned and operated by <strong>HIYA INTERNATIONAL</strong> (Proprietor: <strong>Priyanshu Gupta</strong>), Jaipur Export Zone, Jaipur, Rajasthan 302001, India. For any business, billing, or legal inquiries, contact <strong>priyanshug863@gmail.com</strong> or <strong>+91 63784 80787</strong> (customer support: <strong>textileofrajasthan.info@gmail.com</strong> / <strong>+91 87646 55537</strong>).
           </p>
 
           <h2 className="text-2xl font-serif font-bold text-zinc-900 mt-8 mb-4">2. Handcrafted Goods Disclaimer</h2>
@@ -42,6 +42,33 @@ export default function TermsOfServicePage() {
           </p>
           
           <h2 className="text-2xl font-serif font-bold text-zinc-900 mt-8 mb-4">3. Prices and Payments</h2>
+          <p>
+            All product prices are displayed clearly on every product card and product page in your selected currency (INR, USD, EUR, GBP, AUD, NZD, CAD, AED, or MXN). Standard worldwide shipping is free on all orders. Current catalog price ranges are:
+          </p>
+          <div className="overflow-x-auto not-prose my-4 rounded-xl border border-zinc-200 bg-white">
+            <table className="w-full text-left text-sm border-collapse">
+              <thead>
+                <tr className="bg-zinc-50 border-b border-zinc-200 text-zinc-700">
+                  <th className="p-3 font-semibold">Product Category</th>
+                  <th className="p-3 font-semibold">Price Range (INR)</th>
+                  <th className="p-3 font-semibold">Approx. USD</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100 text-zinc-700">
+                <tr><td className="p-3">Handcrafted Cotton Tote Bags</td><td className="p-3">₹1,880 – ₹2,100</td><td className="p-3">$20 – $22</td></tr>
+                <tr><td className="p-3">Velvet Embroidered Vests</td><td className="p-3">₹5,200 – ₹5,999</td><td className="p-3">$54 – $62</td></tr>
+                <tr><td className="p-3">Cotton Suzani Dresses</td><td className="p-3">₹5,500</td><td className="p-3">$57</td></tr>
+                <tr><td className="p-3">Cotton Suzani Jackets</td><td className="p-3">₹5,600 – ₹5,950</td><td className="p-3">$58 – $62</td></tr>
+                <tr><td className="p-3">TNT Suzani Jackets</td><td className="p-3">₹5,200 – ₹6,900</td><td className="p-3">$54 – $72</td></tr>
+                <tr><td className="p-3">Corduroy Embroidered Jackets</td><td className="p-3">₹6,785 – ₹7,589</td><td className="p-3">$71 – $79</td></tr>
+                <tr><td className="p-3">Velvet Short Kimonos</td><td className="p-3">₹6,850 – ₹7,890</td><td className="p-3">$71 – $82</td></tr>
+                <tr><td className="p-3">Velvet Suzani Jackets</td><td className="p-3">₹5,200 – ₹8,596</td><td className="p-3">$54 – $89</td></tr>
+                <tr><td className="p-3">Long Suzani Kimonos (Cotton / Velvet)</td><td className="p-3">₹7,952 – ₹8,596</td><td className="p-3">$83 – $89</td></tr>
+                <tr><td className="p-3">Velvet Fur Body Warmers</td><td className="p-3">₹7,350 – ₹8,500</td><td className="p-3">$76 – $88</td></tr>
+                <tr><td className="p-3">Velvet Printed Fur Jackets</td><td className="p-3">₹10,500 – ₹15,699</td><td className="p-3">$109 – $163</td></tr>
+              </tbody>
+            </table>
+          </div>
           <p>
             All prices are subject to change without notice. We make every effort to provide you with the most accurate, up-to-date pricing. However, pricing errors may occasionally occur. If an item&apos;s correct price is higher than our stated price, we will, at our discretion, either contact you for instructions before shipping or cancel your order and notify you of such cancellation.
           </p>
