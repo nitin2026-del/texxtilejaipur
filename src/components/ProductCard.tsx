@@ -197,40 +197,40 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onCartOpen })
       </Link>
 
       {/* Product Info */}
-      <div className="pt-5 flex-1 flex flex-col justify-between space-y-3 bg-white">
+      <div className="pt-3 sm:pt-5 flex-1 flex flex-col justify-between space-y-2 sm:space-y-3 bg-white">
         <div className="space-y-1.5">
           {/* GI Tag + Rating row removed per feedback */}
 
           <Link href={`/product/${product.slug || product.id}`} prefetch={true} className="block">
-            <h4 className="text-lg font-serif text-zinc-900 tracking-wide line-clamp-1 group-hover:text-brand-700 transition-colors duration-300">
+            <h4 className="text-sm sm:text-lg font-serif text-zinc-900 tracking-wide line-clamp-2 sm:line-clamp-1 leading-snug group-hover:text-brand-700 transition-colors duration-300">
               {product.name}
             </h4>
           </Link>
 
           {/* Subtitle */}
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500 font-medium tracking-wide">
+          <div className="flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] text-zinc-500 font-medium tracking-wide truncate">
             <span>Handcrafted {product.details?.material || 'Cotton'}</span>
-            <span>·</span>
-            <span>Jaipur, India</span>
+            <span className="hidden sm:inline">·</span>
+            <span className="hidden sm:inline">Jaipur, India</span>
           </div>
         </div>
 
         {/* Price & Action */}
-        <div className="flex flex-col justify-between pt-3 gap-3">
+        <div className="flex flex-col justify-between pt-2 sm:pt-3 gap-2 sm:gap-3">
           <div className="flex flex-col shrink-0">
-            <div className="flex items-center gap-2">
-              <span className={`text-xl font-black tracking-tight ${isJacket ? 'text-red-600' : 'text-zinc-900'}`}>
+            <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
+              <span className={`text-base sm:text-xl font-black tracking-tight ${isJacket ? 'text-red-600' : 'text-zinc-900'}`}>
                 {formatPrice(product.price_inr)}
               </span>
               {originalPrice && (
-                <span className="text-sm text-zinc-500 line-through font-medium">
+                <span className="text-xs sm:text-sm text-zinc-500 line-through font-medium">
                   {formatPrice(originalPrice)}
                 </span>
               )}
             </div>
           </div>
 
-          <div className="flex gap-2 w-full">
+          <div className="flex flex-col sm:flex-row gap-1.5 sm:gap-2 w-full">
             {isInCart ? (
               <button
                 onClick={(e) => {
