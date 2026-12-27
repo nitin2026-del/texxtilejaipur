@@ -8,7 +8,6 @@ import { CartSidebar } from '@/components/CartSidebar';
 import { CheckoutModal } from '@/components/CheckoutModal';
 import { BottomNav } from '@/components/BottomNav';
 import { StoryDrawer } from '@/components/StoryDrawer';
-import { NewYearBanner } from '@/components/NewYearBanner';
 import { Search, Sparkles, Filter, ShieldCheck, Truck, Clock, BookOpen, Video, Globe, Award, Star, Lock, Palette, FileText, Scissors, MessageCircle } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { getOptimizedUrl } from '@/utils/imageUtils';
@@ -262,9 +261,6 @@ export function HomePageClient({ products, dbCategories }: HomePageClientProps) 
           <span className="mx-8">✦ WE SHIP TO EVERY COUNTRY</span>
         </div>
       </div>
-
-      {/* Luxury New Year 2027 Celebration Banner (Live Countdown + Fireworks) */}
-      <NewYearBanner />
 
 
 
