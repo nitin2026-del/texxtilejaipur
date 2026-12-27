@@ -149,9 +149,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onCartOpen })
               <Flame className="h-3 w-3 fill-white animate-pulse" /> Bestseller
             </span>
           )}
-          <span className="bg-white/95 backdrop-blur-sm text-zinc-900 text-[9px] font-bold tracking-widest uppercase px-3 py-1.5 shadow-sm border border-zinc-200">
-            {product.category}
-          </span>
         </div>
 
         {/* Right-side: Wishlist + Share buttons */}
