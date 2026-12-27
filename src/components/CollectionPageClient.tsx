@@ -6,6 +6,7 @@ import { Footer } from '@/components/Footer';
 import { ProductCard } from '@/components/ProductCard';
 import { CartSidebar } from '@/components/CartSidebar';
 import { CheckoutModal } from '@/components/CheckoutModal';
+import { ENABLE_WINTER_EDIT } from '@/components/NewYearCorners';
 import { Filter, X, ShieldCheck, Truck, Undo2, Sparkles } from 'lucide-react';
 
 interface Product {
@@ -172,6 +173,25 @@ export const CollectionPageClient: React.FC<CollectionPageClientProps> = ({ init
       />
 
       <div className="pt-12 md:pt-16 pb-8 md:pb-24 max-w-[1400px] mx-auto px-4 md:px-6">
+
+        {/* Western Editorial New Year Edit Announcement (Static, Zero-Lag) */}
+        {ENABLE_WINTER_EDIT && (
+          <div className="mb-8 max-w-5xl mx-auto rounded-2xl bg-[#182924] text-[#F6EFE2] border border-[#C6A972]/40 px-6 py-7 md:px-10 md:py-8 text-center relative overflow-hidden">
+            <span aria-hidden="true" className="hidden sm:block absolute top-3 left-3 w-5 h-5 border-t border-l border-[#C6A972]/60" />
+            <span aria-hidden="true" className="hidden sm:block absolute top-3 right-3 w-5 h-5 border-t border-r border-[#C6A972]/60" />
+            <span aria-hidden="true" className="hidden sm:block absolute bottom-3 left-3 w-5 h-5 border-b border-l border-[#C6A972]/60" />
+            <span aria-hidden="true" className="hidden sm:block absolute bottom-3 right-3 w-5 h-5 border-b border-r border-[#C6A972]/60" />
+            <p className="text-[10px] md:text-[11px] font-semibold uppercase tracking-[0.24em] text-[#C6A972] mb-2">
+              ✦ Limited Winter &amp; New Year Edit ✦
+            </p>
+            <h2 className="text-2xl md:text-3xl font-serif font-medium tracking-wide text-[#FBF7EF]">
+              Dressed for Winter Evenings &amp; 2027
+            </h2>
+            <p className="mt-2.5 text-xs md:text-sm text-[#D8D1C4] max-w-2xl mx-auto leading-relaxed">
+              Heirloom hand-embroidered Suzani jackets, plush velvet coats &amp; statement silhouettes crafted in Jaipur. Enjoy complimentary worldwide express shipping and 14-day returns.
+            </p>
+          </div>
+        )}
 
         {/* Dynamic Sale Banner */}
         {saleBanner && (

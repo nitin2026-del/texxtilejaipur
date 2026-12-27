@@ -9,6 +9,7 @@ import './globals.css';
 import { FloatingSupport } from '@/components/FloatingSupport';
 import { GlobalModals } from '@/components/GlobalModals';
 import { StyleFinderButton } from '@/components/StyleFinderButton';
+import { NewYearCorners } from '@/components/NewYearCorners';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 const playfair = Playfair_Display({ subsets: ['latin'], variable: '--font-display', display: 'swap' });
@@ -362,6 +363,7 @@ export default function RootLayout({
             <div className="bg-mesh" />
             <FloatingSupport />
             <GlobalModals />
+            <NewYearCorners />
             <StyleFinderButton />
             {children}
           </CartProvider>

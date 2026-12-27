@@ -8,6 +8,7 @@ import { LogOut, Loader2, Sparkles, ChevronDown, X, Tags, BookOpen, Phone, Truck
 import { AuthModal } from './AuthModal';
 import { InfoModal } from './InfoModal';
 import { sortCategoriesCustom, isUncategorizedCategory } from '@/utils/categorySort';
+import { ENABLE_WINTER_EDIT } from './NewYearCorners';
 
 /* ─── Beautiful Custom SVG Icon Components ─── */
 const IconMenu = () => (
@@ -227,6 +228,20 @@ export const Navbar: React.FC<NavbarProps> = ({ onCartOpen }) => {
   return (
     <>
     <header className="fixed top-0 left-0 right-0 z-40 w-full flex flex-col">
+      {/* ─── Seasonal New Year Edit Announcement Bar (Static, Zero-Lag) ─── */}
+      {ENABLE_WINTER_EDIT && (
+        <a
+          href="/collection"
+          className="bg-[#182924] text-[#F6EFE2] text-[10px] sm:text-[11px] font-medium tracking-[0.16em] uppercase py-2 px-4 text-center w-full flex items-center justify-center gap-2 border-b border-[#C6A972]/35 hover:bg-[#1E352E] transition-colors"
+        >
+          <span className="text-[#C6A972]">✦</span>
+          <span className="truncate">
+            The New Year Edit · Winter Evenings &amp; 2027 Celebrations · Free Worldwide Express Shipping
+          </span>
+          <span className="text-[#C6A972] hidden sm:inline">✦</span>
+        </a>
+      )}
+
       {/* ─── Promo Banner ─── */}
       {activePromo && !isPromoDismissed && (
         <div className="bg-gradient-to-r from-brand-700 via-brand-600 to-brand-700 text-white text-[11px] sm:text-xs py-2.5 px-4 text-center font-semibold tracking-wider uppercase flex items-center justify-center gap-3 w-full relative overflow-hidden">
