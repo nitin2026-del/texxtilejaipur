@@ -20,6 +20,7 @@ export const PayPalPaymentForm: React.FC<PayPalPaymentFormProps> = ({
 }) => {
   const [paypalLoading, setPaypalLoading] = useState(false);
   const [cardLoading, setCardLoading] = useState(false);
+  const [cashfreeLoading, setCashfreeLoading] = useState(false);
   const paymentAmount = Number(Math.max(0, amount).toFixed(2));
 
   // BUG-7 fix: If order is fully covered by JaiCoins (amount = 0), skip PayPal
@@ -94,7 +95,76 @@ export const PayPalPaymentForm: React.FC<PayPalPaymentFormProps> = ({
     }
   };
 
-  if (paypalLoading || cardLoading) {
+  const loadCashfreeSdk = (): Promise<any> => {
+    return new Promise((resolve, reject) => {
+      if (typeof window === 'undefined') return reject(new Error('Window unavailable'));
+      if ((window as any).Cashfree) return resolve((window as any).Cashfree);
+      const existing = document.querySelector('script[src="https://sdk.cashfree.com/js/v3/cashfree.js"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve((window as any).Cashfree));
+        existing.addEventListener('error', () => reject(new Error('Failed to load Cashfree SDK')));
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+      script.async = true;
+      script.onload = () => resolve((window as any).Cashfree);
+      script.onerror = () => reject(new Error('Failed to load Cashfree SDK'));
+      document.head.appendChild(script);
+    });
+  };
+
+  const handleCashfreeRedirect = async () => {
+    try {
+      setCashfreeLoading(true);
+      const coinsUsed = amount === 0 ? '0' : (localStorage.getItem('temp_jaicoins_used') || '0');
+      const coinsEarned = localStorage.getItem('temp_jaicoins_earned') || '0';
+      localStorage.setItem('pending_order_id', orderId);
+      localStorage.setItem('pending_jaicoins_used', coinsUsed);
+      localStorage.setItem('pending_jaicoins_earned', coinsEarned);
+      localStorage.setItem('pending_payment_amount', paymentAmount.toString());
+      localStorage.setItem('pending_currency', currency);
+
+      const fbp = getMetaCookie('_fbp') || '';
+      const fbc = getMetaCookie('_fbc') || '';
+      const eventSourceUrl = getMetaLandingUrl() || (typeof window !== 'undefined' ? window.location.href : undefined);
+      const testEventCode = typeof window !== 'undefined' ? (sessionStorage.getItem('meta_test_event_code') || localStorage.getItem('meta_test_event_code') || undefined) : undefined;
+
+      const [res, CashfreeFn] = await Promise.all([
+        fetch('/api/payments/cashfree', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderId,
+            currency,
+            fbp,
+            fbc,
+            eventSourceUrl,
+            testEventCode,
+          }),
+        }),
+        loadCashfreeSdk(),
+      ]);
+
+      const data = await res.json();
+      if (!res.ok || !data?.paymentSessionId) {
+        throw new Error(data?.error || 'Could not start Cashfree checkout');
+      }
+
+      const cashfree = CashfreeFn({
+        mode: data.mode === 'sandbox' ? 'sandbox' : 'production',
+      });
+      await cashfree.checkout({
+        paymentSessionId: data.paymentSessionId,
+        redirectTarget: '_self',
+      });
+    } catch (err: any) {
+      setCashfreeLoading(false);
+      onError(err?.message || 'Cashfree payment failed. Please try PayPal or try again.');
+    }
+  };
+
+  if (paypalLoading || cardLoading || cashfreeLoading) {
     return (
       <div className="min-h-screen bg-[#FDFBF7] flex flex-col items-center justify-center gap-6 px-6">
         <div className="animate-spin h-12 w-12 border-4 border-amber-500 border-t-transparent rounded-full" />
@@ -167,7 +237,7 @@ export const PayPalPaymentForm: React.FC<PayPalPaymentFormProps> = ({
       {/* Card Button */}
       <button
         onClick={() => handleRedirect('BILLING')}
-        disabled={paypalLoading || cardLoading}
+        disabled={paypalLoading || cardLoading || cashfreeLoading}
         className="w-full py-4 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-3 transition-all disabled:opacity-60 active:scale-95 border border-zinc-600 bg-zinc-800 hover:bg-zinc-700 shadow"
       >
         {cardLoading ? (
@@ -185,7 +255,33 @@ export const PayPalPaymentForm: React.FC<PayPalPaymentFormProps> = ({
               <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/>
               <line x1="1" y1="10" x2="23" y2="10"/>
             </svg>
-            Pay with Debit / Credit Card
+            Pay with Debit / Credit Card (PayPal)
+          </>
+        )}
+      </button>
+
+      {/* Cashfree Button (All Countries: Card / UPI / Netbanking) */}
+      <button
+        onClick={handleCashfreeRedirect}
+        disabled={paypalLoading || cardLoading || cashfreeLoading}
+        className="w-full py-4 rounded-xl font-bold text-white text-sm flex items-center justify-center gap-2.5 transition-all disabled:opacity-60 active:scale-95 border border-emerald-500/40 bg-gradient-to-r from-[#5B21B6] via-[#6D28D9] to-[#4C1D95] hover:brightness-110 shadow-lg"
+      >
+        {cashfreeLoading ? (
+          <>
+            <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24" fill="none">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+            Opening Cashfree...
+          </>
+        ) : (
+          <>
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+              <path d="M2 17l10 5 10-5"/>
+              <path d="M2 12l10 5 10-5"/>
+            </svg>
+            Pay via Card / UPI / Netbanking (Cashfree)
           </>
         )}
       </button>

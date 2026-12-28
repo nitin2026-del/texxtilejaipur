@@ -26,10 +26,13 @@ function PaymentCaptureHandler() {
   useEffect(() => {
     if (hasCaptured.current) return;
 
+    const provider = (searchParams.get('provider') || 'paypal').toLowerCase();
+    const isCashfree = provider === 'cashfree';
     const token = searchParams.get('token');       // PayPal order ID (token param)
+    const cfOrderId = searchParams.get('cf_order_id') || searchParams.get('token');
     const orderId = searchParams.get('order_id'); // Our internal Supabase order ID
 
-    if (!token || !orderId) {
+    if (!orderId || (!isCashfree && !token)) {
       router.replace('/');
       return;
     }
@@ -53,17 +56,29 @@ function PaymentCaptureHandler() {
 
     const testEventCode = typeof window !== 'undefined' ? (sessionStorage.getItem('meta_test_event_code') || localStorage.getItem('meta_test_event_code') || undefined) : undefined;
 
-    fetch('/api/payments/paypal', {
+    const verifyEndpoint = isCashfree ? '/api/payments/cashfree' : '/api/payments/paypal';
+    const verifyBody = isCashfree
+      ? {
+          action: 'verify',
+          cashfreeOrderId: cfOrderId,
+          orderId,
+          fbp: getMetaCookie('_fbp'),
+          fbc: getMetaCookie('_fbc'),
+          testEventCode,
+        }
+      : {
+          action: 'capture',
+          paypalOrderId: token,
+          orderId: orderId,
+          fbp: getMetaCookie('_fbp'),
+          fbc: getMetaCookie('_fbc'),
+          testEventCode,
+        };
+
+    fetch(verifyEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'capture',
-        paypalOrderId: token,
-        orderId: orderId,
-        fbp: getMetaCookie('_fbp'),
-        fbc: getMetaCookie('_fbc'),
-        testEventCode
-      }),
+      body: JSON.stringify(verifyBody),
     })
       .then((res) => res.json())
       .then((data) => {
