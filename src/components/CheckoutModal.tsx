@@ -666,12 +666,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ isOpen, onClose })
 
 
 
-              {country === 'Mexico' && (
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-[11px] text-amber-900 leading-relaxed mb-3">
-                  <strong>🇲🇽 Mexico Card Payment Note:</strong> Due to Mexican banking regulations, PayPal requires attaching an email and password to online card payments. You do <strong>not</strong> need a prior PayPal account — on the next screen, simply select <strong>&quot;Create an account&quot;</strong>, enter your debit/credit card details (and digital CVV if required by your bank app), and choose any password to complete your order.
-                </div>
-              )}
-
               {paymentMethod === 'paypal' && (() => {
                 return (
                   <PayPalPaymentForm 
