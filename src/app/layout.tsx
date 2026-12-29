@@ -8,7 +8,6 @@ import { MetaPixel } from '@/components/MetaPixel';
 import './globals.css';
 import { FloatingSupport } from '@/components/FloatingSupport';
 import { GlobalModals } from '@/components/GlobalModals';
-import { StyleFinderButton } from '@/components/StyleFinderButton';
 import { NewYearCorners } from '@/components/NewYearCorners';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
@@ -364,7 +363,6 @@ export default function RootLayout({
             <FloatingSupport />
             <GlobalModals />
             <NewYearCorners />
-            <StyleFinderButton />
             {children}
           </CartProvider>
         </AuthProvider>
