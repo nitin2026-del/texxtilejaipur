@@ -701,19 +701,7 @@ function ProductPageClientInner({ product: initialProduct, relatedProducts, init
                       <div className="text-xl font-bold text-[#111]">
                         {formatPrice(product.price_inr)}
                       </div>
-                      <div 
-                          className="flex items-center gap-1.5 text-[12px] font-bold text-[#1a1464] uppercase tracking-wider cursor-pointer hover:opacity-80 transition-opacity"
-                          onClick={() => router.push('/reviews')}
-                        >
-                          <div className="flex text-amber-400 gap-0.5">
-                            <Star className="h-4 w-4 fill-amber-400" />
-                            <Star className="h-4 w-4 fill-amber-400" />
-                            <Star className="h-4 w-4 fill-amber-400" />
-                            <Star className="h-4 w-4 fill-amber-400" />
-                            <Star className="h-4 w-4 fill-amber-400" />
-                          </div>
-                          <span className="underline underline-offset-2 ml-1">4.9/5 Rating</span>
-                        </div>
+
                     </div>
 
                     {/* Language Selector */}
