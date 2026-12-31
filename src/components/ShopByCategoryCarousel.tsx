@@ -130,7 +130,7 @@ export const ShopByCategoryCarousel: React.FC<ShopByCategoryCarouselProps> = ({
               tabIndex={0}
               onKeyDown={(e) => e.key === 'Enter' && handlePrev()}
               aria-label={`View ${prevItem.name}`}
-              className="relative w-[34%] sm:w-[30%] aspect-[3/4] rounded-xl overflow-hidden shadow-md cursor-pointer -mr-3 sm:-mr-2 z-10 transition-all duration-500 ease-out hover:brightness-95 group shrink-0"
+              className="relative w-[44%] sm:w-[30%] aspect-[3/4.1] sm:aspect-[3/4] rounded-xl overflow-hidden shadow-md cursor-pointer -mr-10 sm:-mr-2 z-10 transition-all duration-500 ease-out hover:brightness-95 group shrink-0"
             >
               <img
                 src={getOptimizedUrl(prevItem.image, 600)}
@@ -156,7 +156,7 @@ export const ShopByCategoryCarousel: React.FC<ShopByCategoryCarouselProps> = ({
           )}
 
           {/* Active Center Card (Tall & Elevated) */}
-          <div className="relative w-[48%] sm:w-[36%] aspect-[3/4.2] rounded-xl overflow-hidden shadow-2xl shadow-[#2C1A28]/25 z-20 transition-all duration-500 ease-out group shrink-0">
+          <div className="relative w-[66%] sm:w-[36%] aspect-[3/4.4] sm:aspect-[3/4.2] rounded-xl overflow-hidden shadow-2xl shadow-[#2C1A28]/25 z-20 transition-all duration-500 ease-out group shrink-0">
             <img
               key={activeItem.name}
               src={getOptimizedUrl(activeItem.image, 800)}
@@ -167,13 +167,13 @@ export const ShopByCategoryCarousel: React.FC<ShopByCategoryCarouselProps> = ({
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#2C1A28]/85 via-[#2C1A28]/15 to-transparent" />
 
-            <div className="absolute bottom-4 left-3.5 right-3.5 sm:bottom-6 sm:left-6 sm:right-6">
-              <h3 className="text-white font-sans font-extrabold uppercase text-sm sm:text-xl md:text-2xl tracking-wide leading-tight drop-shadow-md line-clamp-2">
+            <div className="absolute bottom-5 left-4 right-4 sm:bottom-6 sm:left-6 sm:right-6">
+              <h3 className="text-white font-sans font-extrabold uppercase text-base sm:text-xl md:text-2xl tracking-wide leading-tight drop-shadow-md line-clamp-2">
                 {activeItem.name}
               </h3>
               <Link
                 href={activeItem.href}
-                className="inline-block mt-2.5 sm:mt-3.5 px-3.5 py-1.5 sm:px-5 sm:py-2.5 bg-white text-[#23141E] text-[9px] sm:text-[11px] font-bold uppercase tracking-wider rounded-[3px] shadow-md hover:bg-[#F5EFE6] transition-colors"
+                className="inline-block mt-3 sm:mt-3.5 px-4 py-2 sm:px-5 sm:py-2.5 bg-white text-[#23141E] text-[10px] sm:text-[11px] font-bold uppercase tracking-wider rounded-[3px] shadow-md hover:bg-[#F5EFE6] transition-colors"
               >
                 Shop Now
               </Link>
@@ -188,7 +188,7 @@ export const ShopByCategoryCarousel: React.FC<ShopByCategoryCarouselProps> = ({
               tabIndex={0}
               onKeyDown={(e) => e.key === 'Enter' && handleNext()}
               aria-label={`View ${nextItem.name}`}
-              className="relative w-[34%] sm:w-[30%] aspect-[3/4] rounded-xl overflow-hidden shadow-md cursor-pointer -ml-3 sm:-ml-2 z-10 transition-all duration-500 ease-out hover:brightness-95 group shrink-0"
+              className="relative w-[44%] sm:w-[30%] aspect-[3/4.1] sm:aspect-[3/4] rounded-xl overflow-hidden shadow-md cursor-pointer -ml-10 sm:-ml-2 z-10 transition-all duration-500 ease-out hover:brightness-95 group shrink-0"
             >
               <img
                 src={getOptimizedUrl(nextItem.image, 600)}
@@ -219,7 +219,7 @@ export const ShopByCategoryCarousel: React.FC<ShopByCategoryCarouselProps> = ({
               type="button"
               onClick={handlePrev}
               aria-label="Previous category"
-              className="absolute left-[26%] sm:left-[32%] top-1/2 -translate-y-1/2 -translate-x-1/2 z-30 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#FBF7F0] hover:bg-white text-[#33202E] shadow-lg border border-[#E5DACB] flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+              className="absolute left-[17%] sm:left-[32%] top-1/2 -translate-y-1/2 -translate-x-1/2 z-30 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#FBF7F0] hover:bg-white text-[#33202E] shadow-lg border border-[#E5DACB] flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.2]" />
             </button>
@@ -231,7 +231,7 @@ export const ShopByCategoryCarousel: React.FC<ShopByCategoryCarouselProps> = ({
               type="button"
               onClick={handleNext}
               aria-label="Next category"
-              className="absolute right-[26%] sm:right-[32%] top-1/2 -translate-y-1/2 translate-x-1/2 z-30 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#FBF7F0] hover:bg-white text-[#33202E] shadow-lg border border-[#E5DACB] flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+              className="absolute right-[17%] sm:right-[32%] top-1/2 -translate-y-1/2 translate-x-1/2 z-30 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#FBF7F0] hover:bg-white text-[#33202E] shadow-lg border border-[#E5DACB] flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.2]" />
             </button>

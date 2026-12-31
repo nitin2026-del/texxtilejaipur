@@ -419,33 +419,6 @@ export function HomePageClient({ products, dbCategories }: HomePageClientProps) 
         </div>
       </section>
 
-      {/* Trust & Craftsmanship Info Grid */}
-      <section className="px-6 max-w-7xl mx-auto pt-24 pb-12">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 p-10 rounded-2xl bg-[#FDFBF7] border border-[#E5DFD3] shadow-sm">
-          <div className="space-y-3">
-            <Truck className="h-10 w-10 text-[#6B2A2A] mb-3" />
-            <h4 className="text-xl font-serif text-zinc-900 font-medium tracking-wide">Worldwide UPS Shipping</h4>
-            <p className="text-sm text-zinc-600 leading-relaxed font-medium">
-              We manage all port tariffs, customs clearances, and international logistic flows. Seamlessly shipped to any country in the world with full tracking and care.
-            </p>
-          </div>
-          <div className="space-y-3 border-t md:border-t-0 md:border-l border-[#E5DFD3] pt-6 md:pt-0 md:pl-10">
-            <ShieldCheck className="h-10 w-10 text-[#6B2A2A] mb-3" />
-            <h4 className="text-xl font-serif text-zinc-900 font-medium tracking-wide">Secure Export Quality</h4>
-            <p className="text-sm text-zinc-600 leading-relaxed font-medium">
-              Every garment reflects flawless craftsmanship. Hand-checked for international quality standards before export from our Jaipur artisan center.
-            </p>
-          </div>
-          <div className="space-y-3 border-t md:border-t-0 md:border-l border-[#E5DFD3] pt-6 md:pt-0 md:pl-10">
-            <Sparkles className="h-10 w-10 text-[#6B2A2A] mb-3" />
-            <h4 className="text-xl font-serif text-zinc-900 font-medium tracking-wide">Wholesale & Boutique</h4>
-            <p className="text-sm text-zinc-600 leading-relaxed font-medium">
-              Contact our wholesale desk for catalogs, custom sizing, or low MOQ arrangements tailored perfectly to your international boutique.
-            </p>
-          </div>
-        </div>
-      </section>
-
       {/* Instagram Strip */}
       <section className="w-full bg-gradient-to-r from-[#FDF8F9] via-[#FEF5ED] to-[#FDF8F9] py-16 border-t border-zinc-100">
         <div className="max-w-7xl mx-auto px-6 text-center mb-10">
