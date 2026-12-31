@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
+import { verifyAdminRequest } from '@/lib/adminSecurity';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'admin_order_confirmation', 10, 600_000);
+  if (rl) return rl;
+
+  const auth = await verifyAdminRequest(req, {
+    actionLabel: 'Triggered manual order confirmation email',
+  });
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await req.json();
     const { email, customerName, orderNumber, orderId, items, totalDisplay, currency, shippingAddress } = body;

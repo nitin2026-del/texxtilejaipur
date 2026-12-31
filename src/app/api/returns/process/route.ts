@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
   if (rl) return rl;
 
   try {
-    const { orderId, items, reason } = await req.json();
+    const { orderId, items, reason, email } = await req.json();
 
     if (!orderId || !items || items.length === 0) {
       return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
@@ -78,12 +78,33 @@ export async function POST(req: NextRequest) {
     // We fetch the order by order_number
     const { data: orderData, error: orderError } = await supabaseAdmin
       .from('orders')
-      .select('id, user_id, guest_email, status, shipping_addresses(full_name)')
-      .eq('order_number', orderId)
+      .select('id, user_id, guest_email, status, payment_status, shipping_addresses(full_name)')
+      .eq('order_number', String(orderId).trim().toUpperCase())
       .single();
 
     if (orderError || !orderData) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    }
+
+    if (orderData.payment_status !== 'paid' && orderData.payment_status !== 'completed') {
+      return NextResponse.json({ error: 'Only paid orders are eligible for return requests.' }, { status: 400 });
+    }
+
+    if (orderData.status === 'return_requested') {
+      return NextResponse.json({ error: 'A return request has already been submitted for this order.' }, { status: 400 });
+    }
+
+    // Send confirmation email
+    let finalEmail = String(orderData.guest_email || '').trim().toLowerCase();
+    if (orderData.user_id) {
+      const { data: userData } = await supabaseAdmin.auth.admin.getUserById(orderData.user_id);
+      if (userData?.user?.email) {
+        finalEmail = userData.user.email.trim().toLowerCase();
+      }
+    }
+
+    if (email && finalEmail && String(email).trim().toLowerCase() !== finalEmail) {
+      return NextResponse.json({ error: 'Email does not match this order.' }, { status: 403 });
     }
 
     // Update order status to return_requested
@@ -94,15 +115,6 @@ export async function POST(req: NextRequest) {
 
     if (updateError) {
       return NextResponse.json({ error: 'Failed to process return request' }, { status: 500 });
-    }
-
-    // Send confirmation email
-    let finalEmail = orderData.guest_email || '';
-    if (orderData.user_id) {
-      const { data: userData } = await supabaseAdmin.auth.admin.getUserById(orderData.user_id);
-      if (userData?.user?.email) {
-        finalEmail = userData.user.email;
-      }
     }
     
     if (finalEmail) {

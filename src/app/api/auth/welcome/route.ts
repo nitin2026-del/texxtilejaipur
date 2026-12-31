@@ -1,16 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
+import { enforceBotAndRateLimit } from '@/lib/rateLimit';
+
+const recentWelcomeRecipients = new Map<string, number>();
 
 export async function POST(req: NextRequest) {
+  const rl = enforceBotAndRateLimit(req, 'public_welcome_email', 5, 600_000);
+  if (rl) return rl;
+
   try {
     const body = await req.json();
     const { email, name } = body;
+    const cleanEmail = String(email || '').trim().toLowerCase();
 
-    if (!email || !process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail) || !process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
       return NextResponse.json({ success: false, message: 'Missing email or SMTP config' }, { status: 400 });
     }
-    if (/@(domain\.com|example\.com|test\.com|invalid\.com)$/i.test(String(email).trim())) {
+    if (/@(domain\.com|example\.com|test\.com|invalid\.com)$/i.test(cleanEmail)) {
       return NextResponse.json({ success: true, skipped: 'placeholder-email' }, { status: 200 });
+    }
+
+    const now = Date.now();
+    const lastSent = recentWelcomeRecipients.get(cleanEmail) || 0;
+    if (now - lastSent < 3600_000) {
+      return NextResponse.json({ success: true, skipped: 'duplicate-cooldown' }, { status: 200 });
+    }
+    recentWelcomeRecipients.set(cleanEmail, now);
+    if (recentWelcomeRecipients.size > 500) {
+      recentWelcomeRecipients.forEach((v, k) => {
+        if (now - v > 3600_000) recentWelcomeRecipients.delete(k);
+      });
     }
 
     const transporter = nodemailer.createTransport({
