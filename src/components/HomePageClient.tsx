@@ -265,13 +265,6 @@ export function HomePageClient({ products, dbCategories }: HomePageClientProps) 
 
 
 
-      {/* Shop by Category — 3-Card Coverflow Carousel */}
-      <ShopByCategoryCarousel
-        products={products}
-        dbCategories={dbCategories}
-        orderedCategoryNames={categoriesToRender}
-      />
-
       {/* Story Banner */}
       <section className="px-4 sm:px-6 md:px-8 max-w-7xl mx-auto py-12 md:py-20 cursor-pointer" onClick={() => setStoryOpen(true)}>
         <div className="relative w-full rounded-[2rem] overflow-hidden bg-zinc-950 group shadow-2xl shadow-zinc-900/10">
@@ -387,15 +380,18 @@ export function HomePageClient({ products, dbCategories }: HomePageClientProps) 
       </section>
 
       {/* Catalog & Filter Section */}
-      <section id="categories" className="w-full bg-white border-t border-zinc-200 py-20 mt-8 shadow-sm">
-        <div className="px-6 max-w-7xl mx-auto space-y-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-zinc-200 pb-8 mb-8">
-            <div className="max-w-xl">
-              <h3 className="text-4xl sm:text-5xl font-serif text-zinc-900 mb-3 font-bold">Shop by Category</h3>
-              <p className="text-brand-700 text-xs font-bold tracking-[0.2em] uppercase leading-relaxed">
-                Explore our curated selection of heritage textiles
-              </p>
-            </div>
+      <section id="categories" className="w-full bg-[#F5EFE6] border-t border-zinc-200 pb-20 mt-8 shadow-sm">
+        <ShopByCategoryCarousel
+          products={products}
+          dbCategories={dbCategories}
+          orderedCategoryNames={categoriesToRender}
+        />
+
+        <div className="px-6 max-w-7xl mx-auto space-y-8 bg-white rounded-3xl border border-zinc-200/80 pt-10 pb-12 shadow-sm">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-200 pb-6 mb-6">
+            <p className="text-brand-700 text-xs font-bold tracking-[0.2em] uppercase leading-relaxed">
+              Explore our curated selection of heritage textiles
+            </p>
           
           <div className="w-full md:w-72 shrink-0">
             <div className="relative">
