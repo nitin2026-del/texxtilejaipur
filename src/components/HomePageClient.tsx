@@ -8,6 +8,7 @@ import { CartSidebar } from '@/components/CartSidebar';
 import { CheckoutModal } from '@/components/CheckoutModal';
 import { BottomNav } from '@/components/BottomNav';
 import { StoryDrawer } from '@/components/StoryDrawer';
+import { ShopByCategoryCarousel } from '@/components/ShopByCategoryCarousel';
 import { Search, Sparkles, Filter, ShieldCheck, Truck, Clock, BookOpen, Video, Globe, Award, Star, Lock, Palette, FileText, Scissors, MessageCircle } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { getOptimizedUrl } from '@/utils/imageUtils';
@@ -263,6 +264,13 @@ export function HomePageClient({ products, dbCategories }: HomePageClientProps) 
       </div>
 
 
+
+      {/* Shop by Category — 3-Card Coverflow Carousel */}
+      <ShopByCategoryCarousel
+        products={products}
+        dbCategories={dbCategories}
+        orderedCategoryNames={categoriesToRender}
+      />
 
       {/* Story Banner */}
       <section className="px-4 sm:px-6 md:px-8 max-w-7xl mx-auto py-12 md:py-20 cursor-pointer" onClick={() => setStoryOpen(true)}>
