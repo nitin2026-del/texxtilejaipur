@@ -13,6 +13,7 @@ import { AdminBannersConfig } from '@/components/AdminBannersConfig';
 import { AdminFreeGiftsConfig } from '@/components/AdminFreeGiftsConfig';
 import { AdminSeoStudio } from '@/components/AdminSeoStudio';
 import { AdminVideoLooksConfig } from '@/components/AdminVideoLooksConfig';
+import { AdminArtisanVideoConfig } from '@/components/AdminArtisanVideoConfig';
 import { AdminRecommendationsConfig } from '@/components/AdminRecommendationsConfig';
 import { AdminSecurityCenter } from '@/components/AdminSecurityCenter';
 import { AdminPromotionsConfig } from '@/components/AdminPromotionsConfig';
@@ -185,7 +186,7 @@ function AdminPortalContent() {
   const [checkoutSentMap, setCheckoutSentMap] = useState<Record<string, { email: string; sentAt: string }>>({});
   const [sendingRecoveryOrderId, setSendingRecoveryOrderId] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'catalog' | 'form' | 'categories' | 'blogs' | 'coupons' | 'inquiries' | 'behind_the_scenes' | 'newsletters' | 'reviews' | 'shipping' | 'banners' | 'promotions' | 'free_gifts' | 'seo_studio' | 'video_looks' | 'recommendations' | 'security'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'catalog' | 'form' | 'categories' | 'blogs' | 'coupons' | 'inquiries' | 'behind_the_scenes' | 'newsletters' | 'reviews' | 'shipping' | 'banners' | 'promotions' | 'free_gifts' | 'seo_studio' | 'video_looks' | 'artisan_video' | 'recommendations' | 'security'>('overview');
   
   // Promotions states
   const [promoActive, setPromoActive] = useState(false);
@@ -2231,6 +2232,16 @@ function AdminPortalContent() {
               }`}
             >
               <Video className="h-3.5 w-3.5" /> Video Looks
+            </button>
+            <button
+              onClick={() => setActiveTab('artisan_video')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 snap-start ${
+                activeTab === 'artisan_video'
+                  ? 'bg-[#33202E] text-white'
+                  : 'text-zinc-500 hover:text-zinc-700'
+              }`}
+            >
+              <Video className="h-3.5 w-3.5" /> Craft Video
             </button>
             <button
               onClick={() => setActiveTab('seo_studio')}
@@ -4447,6 +4458,13 @@ function AdminPortalContent() {
         {activeTab === 'video_looks' && (
           <div className="space-y-6">
             <AdminVideoLooksConfig />
+          </div>
+        )}
+
+        {/* TAB 16: HOMEPAGE CRAFT VIDEO */}
+        {activeTab === 'artisan_video' && (
+          <div className="space-y-6">
+            <AdminArtisanVideoConfig />
           </div>
         )}
 

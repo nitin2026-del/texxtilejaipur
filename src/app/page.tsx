@@ -13,13 +13,14 @@ export default async function Home() {
 
   let dbCategories = [];
   let products: any[] = [];
+  let artisanVideo: any = null;
 
   try {
     const fetchOpts = {
       headers: { apikey: key, Authorization: `Bearer ${key}` },
       next: { revalidate: 60 }
     };
-    const [catRes, res] = await Promise.all([
+    const [catRes, res, videoRes] = await Promise.all([
       fetch(
         `${url}/rest/v1/categories?select=id,name,parent_id,display_order&order=display_order.asc.nullsfirst,name.asc`,
         fetchOpts
@@ -27,8 +28,19 @@ export default async function Home() {
       fetch(
         `${url}/rest/v1/products?select=id,slug,name,price,stock,stock_quantity,is_featured,display_rank,details,categories(name),product_images(url,is_primary,display_order)&order=display_rank.asc.nullslast,name.asc`,
         fetchOpts
+      ),
+      fetch(
+        `${url}/rest/v1/site_settings?select=value&key=eq.SYS_ARTISAN_VIDEO`,
+        fetchOpts
       )
     ]);
+
+    if (videoRes.ok) {
+      const videoRows = await videoRes.json();
+      if (Array.isArray(videoRows) && videoRows[0]?.value) {
+        artisanVideo = videoRows[0].value;
+      }
+    }
 
     if (catRes.ok) {
       const rawCats = await catRes.json();
@@ -182,7 +194,7 @@ export default async function Home() {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(imageGallerySchema) }}
         />
       )}
-      <HomePageClient products={products} dbCategories={dbCategories} />
+      <HomePageClient products={products} dbCategories={dbCategories} artisanVideo={artisanVideo} />
     </>
   );
 }

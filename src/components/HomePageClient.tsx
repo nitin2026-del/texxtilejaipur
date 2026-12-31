@@ -9,6 +9,7 @@ import { CheckoutModal } from '@/components/CheckoutModal';
 import { BottomNav } from '@/components/BottomNav';
 import { StoryDrawer } from '@/components/StoryDrawer';
 import { ShopByCategoryCarousel } from '@/components/ShopByCategoryCarousel';
+import { ArtisanVideoSection, ArtisanVideoConfig } from '@/components/ArtisanVideoSection';
 import { Search, Sparkles, Filter, ShieldCheck, Truck, Clock, BookOpen, Video, Globe, Award, Star, Lock, Palette, FileText, Scissors, MessageCircle } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { getOptimizedUrl } from '@/utils/imageUtils';
@@ -38,9 +39,10 @@ interface Category {
 interface HomePageClientProps {
   products: Product[];
   dbCategories: Category[];
+  artisanVideo?: ArtisanVideoConfig | null;
 }
 
-export function HomePageClient({ products, dbCategories }: HomePageClientProps) {
+export function HomePageClient({ products, dbCategories, artisanVideo }: HomePageClientProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedMainCategory, setSelectedMainCategory] = useState('All');
   const [selectedSubCategory, setSelectedSubCategory] = useState('All');
@@ -387,6 +389,9 @@ export function HomePageClient({ products, dbCategories }: HomePageClientProps) 
           orderedCategoryNames={categoriesToRender}
         />
       </section>
+
+      {/* Crafted by our Artisans — Lazy-Loaded Video Section */}
+      <ArtisanVideoSection config={artisanVideo} />
 
       {/* Editorial Heritage Section */}
       <section className="px-6 sm:px-12 max-w-[1600px] mx-auto py-24 my-12 border-y border-zinc-200 bg-[#FDFBF7]">
